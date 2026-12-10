@@ -1,0 +1,116 @@
+erDiagram
+    %% store 门店
+    %% employee 员工
+    %% member_level 会员等级
+    %% member 会员
+    %% category 商品品类
+    %% product 单品
+    %% product_spec 商品规格
+    %% material_category 原料类别
+    %% supplier 供应商
+    %% material 原料
+    %% recipe_item 配方明细（BOM）
+    %% purchase_order 采购单
+    %% purchase_item 采购明细
+    %% store_stock 门店库存
+    %% orders 订单
+    %% order_item 订单明细
+    %% stock_log 库存流水
+    %% daily_settle 日结报表
+    store ||--o{ employee : "1:N"
+    store ||--o{ orders : "1:N"
+    store ||--o{ store_stock : "1:N"
+    store ||--o{ purchase_order : "1:N"
+    store ||--o{ stock_log : "1:N"
+    store ||--o{ daily_settle : "1:N"
+    member_level ||--o{ member : "1:N"
+    member ||--o{ orders : "1:N"
+    employee ||--o{ orders : "1:N"
+    category ||--o{ product : "1:N"
+    product ||--o{ product_spec : "1:N"
+    product_spec ||--o{ recipe_item : "1:N"
+    material ||--o{ recipe_item : "1:N"
+    material_category ||--o{ material : "1:N"
+    supplier ||--o{ material : "1:N"
+    supplier ||--o{ purchase_order : "1:N"
+    purchase_order ||--o{ purchase_item : "1:N"
+    material ||--o{ purchase_item : "1:N"
+    material ||--o{ store_stock : "1:N"
+    material ||--o{ stock_log : "1:N"
+    orders ||--o{ order_item : "1:N"
+    product_spec ||--o{ order_item : "1:N"
+    store {
+        int store_id PK
+    }
+    employee {
+        int emp_id PK
+        int store_id FK
+    }
+    member_level {
+        tinyint level_id PK
+    }
+    member {
+        int member_id PK
+        tinyint level_id FK
+    }
+    category {
+        smallint category_id PK
+    }
+    product {
+        int product_id PK
+        smallint category_id FK
+    }
+    product_spec {
+        int spec_id PK
+        int product_id FK
+    }
+    material_category {
+        tinyint mcat_id PK
+    }
+    supplier {
+        smallint supplier_id PK
+    }
+    material {
+        int material_id PK
+        tinyint mcat_id FK
+        smallint supplier_id FK
+    }
+    recipe_item {
+        int spec_id PK
+        int material_id PK
+    }
+    purchase_order {
+        int po_id PK
+        smallint supplier_id FK
+        int store_id FK
+        int emp_id FK
+    }
+    purchase_item {
+        int po_id PK
+        int material_id PK
+    }
+    store_stock {
+        int store_id PK
+        int material_id PK
+    }
+    orders {
+        bigint order_id PK
+        int store_id FK
+        int member_id FK
+        int emp_id FK
+    }
+    order_item {
+        bigint item_id PK
+        bigint order_id FK
+        int spec_id FK
+    }
+    stock_log {
+        bigint log_id PK
+        int store_id FK
+        int material_id FK
+        int emp_id FK
+    }
+    daily_settle {
+        int store_id PK
+        date settle_date PK
+    }
