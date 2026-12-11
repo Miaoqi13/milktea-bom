@@ -5,6 +5,7 @@
 *.ibd
 data/full/
 snapshots/
+backup/
 
 # 环境与密钥（公有库尤其重要）
 venv/

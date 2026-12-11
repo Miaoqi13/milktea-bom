@@ -1,0 +1,641 @@
+# -*- coding: utf-8 -*-
+"""
+scripts/seed.py  奶茶 BOM 系统批量造数脚本（成员 B）
+
+设计要点：
+1. 随机种子固定为 42，保证全组在各自电脑上跑出一致的结果。
+2. 插入顺序严格按外键依赖：
+   门店 -> 员工 -> 会员等级 -> 会员 -> 品类 -> 单品 -> 规格 ->
+   原料类别 -> 供应商 -> 原料 -> 配方明细 -> 采购单 -> 采购明细 ->
+   门店库存 -> 订单 -> 订单明细 -> 库存流水 -> 日结报表
+   顺序写错会报 ERROR 1452（外键约束失败）。
+3. 订单时间集中在 12:00—14:00 与 18:00—21:00，否则高峰时段分析就是假数据。
+
+用法：
+    python scripts/seed.py --sample    # 小样本：约 1 万订单，先把流程跑通
+    python scripts/seed.py             # 全量：8 万订单 / 25 万明细
+
+数据库连接参数读环境变量（不要把密码写死进代码）：
+    MILKTEA_DB_HOST / MILKTEA_DB_PORT / MILKTEA_DB_USER / MILKTEA_DB_PASSWORD / MILKTEA_DB_NAME
+"""
+
+import argparse
+import datetime
+import getpass
+import os
+import random
+
+import pymysql
+from faker import Faker
+
+# ---------------------------------------------------------------------------
+# 基本配置
+# ---------------------------------------------------------------------------
+SEED = 42  # 固定随机种子，全组结果一致
+
+DB_CONFIG = {
+    "host": os.environ.get("MILKTEA_DB_HOST", "127.0.0.1"),
+    "port": int(os.environ.get("MILKTEA_DB_PORT", "3306")),
+    "user": os.environ.get("MILKTEA_DB_USER", "root"),
+    "password": os.environ.get("MILKTEA_DB_PASSWORD", ""),
+    "database": os.environ.get("MILKTEA_DB_NAME", "milktea"),
+    "charset": "utf8mb4",
+}
+
+# 全量目标行数（与交接文档 4.1 节一致）
+FULL_TARGETS = {
+    "stores": 8,
+    "employees": 40,
+    "members": 5000,
+    "categories": 5,
+    "products": 30,
+    "specs": 75,
+    "suppliers": 8,
+    "materials": 60,
+    "orders": 80000,
+}
+# 小样本目标行数（先跑通再放大）
+SAMPLE_TARGETS = {
+    "stores": 8,
+    "employees": 40,
+    "members": 1000,
+    "categories": 5,
+    "products": 30,
+    "specs": 75,
+    "suppliers": 8,
+    "materials": 60,
+    "orders": 10000,
+}
+
+BATCH = 1000  # 每批插入行数
+
+rng = random.Random(SEED)
+faker = Faker("zh_CN")
+Faker.seed(SEED)
+
+
+# ---------------------------------------------------------------------------
+# 基础词表
+# ---------------------------------------------------------------------------
+CITIES = ["武汉", "成都", "杭州", "南京", "深圳", "广州", "上海", "北京"]
+
+CATEGORY_NAMES = ["奶茶", "果茶", "咖啡", "纯茶", "奶昔"]
+
+SUPPLIER_NAMES = [
+    "恒瑞乳业供应链", "茗茶堂茶叶批发", "鲜果多果蔬贸易", "小料工坊食品",
+    "绿源包材厂", "南方乳品厂", "百果汇果业", "香醇奶油供应商",
+]
+
+# 原料：(类别, 名称, 单位, 单价下限, 单价上限)
+MATERIAL_CATALOG = [
+    # 茶底（ml）
+    ("茶底", "红茶茶汤", "ml", 0.002, 0.006),
+    ("茶底", "绿茶茶汤", "ml", 0.002, 0.006),
+    ("茶底", "乌龙茶汤", "ml", 0.003, 0.008),
+    ("茶底", "茉莉茶汤", "ml", 0.003, 0.008),
+    ("茶底", "普洱茶汤", "ml", 0.003, 0.009),
+    ("茶底", "白茶茶汤", "ml", 0.003, 0.009),
+    # 乳制品（ml）
+    ("乳制品", "牛奶", "ml", 0.006, 0.012),
+    ("乳制品", "椰浆", "ml", 0.008, 0.015),
+    ("乳制品", "淡奶油", "ml", 0.015, 0.025),
+    ("乳制品", "炼乳", "ml", 0.010, 0.018),
+    ("乳制品", "芝士奶盖", "ml", 0.012, 0.020),
+    ("乳制品", "燕麦奶", "ml", 0.008, 0.014),
+    ("乳制品", "豆奶", "ml", 0.006, 0.011),
+    # 水果（g）
+    ("水果", "芒果果粒", "g", 0.020, 0.040),
+    ("水果", "葡萄果粒", "g", 0.018, 0.035),
+    ("水果", "草莓果粒", "g", 0.025, 0.045),
+    ("水果", "柠檬片", "g", 0.010, 0.020),
+    ("水果", "百香果浆", "g", 0.015, 0.030),
+    ("水果", "蜜桃果肉", "g", 0.018, 0.032),
+    ("水果", "蓝莓果粒", "g", 0.025, 0.045),
+    ("水果", "橙子果粒", "g", 0.012, 0.025),
+    ("水果", "青提果粒", "g", 0.020, 0.038),
+    ("水果", "菠萝果粒", "g", 0.012, 0.022),
+    ("水果", "西瓜果粒", "g", 0.010, 0.018),
+    # 小料（g）
+    ("小料", "珍珠", "g", 0.005, 0.010),
+    ("小料", "芋圆", "g", 0.006, 0.012),
+    ("小料", "红豆", "g", 0.005, 0.010),
+    ("小料", "布丁", "g", 0.007, 0.013),
+    ("小料", "椰果", "g", 0.005, 0.010),
+    ("小料", "脆啵啵", "g", 0.006, 0.011),
+    ("小料", "仙草冻", "g", 0.004, 0.009),
+    ("小料", "燕麦", "g", 0.006, 0.012),
+    ("小料", "西米", "g", 0.004, 0.008),
+    ("小料", "麻薯", "g", 0.008, 0.014),
+    ("小料", "葡萄干", "g", 0.008, 0.015),
+    # 包材（个/包）
+    ("包材", "纸杯", "个", 0.30, 0.60),
+    ("包材", "杯盖", "个", 0.10, 0.25),
+    ("包材", "吸管", "个", 0.05, 0.12),
+    ("包材", "封口膜", "个", 0.04, 0.10),
+    ("包材", "手提袋", "个", 0.20, 0.45),
+]
+
+MATERIAL_NAMES = [
+    "经典奶茶", "珍珠奶茶", "杨枝甘露", "芋泥波波奶茶", "葡萄果茶",
+    "柠檬茶", "百香果双响炮", "蜜桃乌龙", "茉莉奶绿", "红豆奶茶",
+    "烧仙草", "抹茶拿铁", "生椰拿铁", "美式咖啡", "可可奶茶",
+    "芒果冰沙", "草莓奶昔", "椰子奶茶", "哈密瓜果茶", "蓝莓果茶",
+    "黑糖珍珠奶茶", "燕麦拿铁", "桂花酒酿奶茶", "奥利奥奶昔", "芝士葡萄",
+    "满杯橙子", "杨梅果茶", "山楂果茶", "烤奶", "青提冰茶",
+]
+
+SWEETNESS = ["无糖", "三分", "五分", "七分", "正常"]
+ICE = ["去冰", "少冰", "正常", "热"]
+
+# 会员等级：(等级ID, 名称, 折扣, 升级门槛)
+LEVELS = [
+    (1, "普通会员", 1.00, 0),
+    (2, "银卡", 0.95, 500),
+    (3, "金卡", 0.90, 2000),
+    (4, "铂金", 0.85, 5000),
+    (5, "黑卡", 0.80, 10000),
+]
+
+
+# ---------------------------------------------------------------------------
+# 小工具
+# ---------------------------------------------------------------------------
+def unique_phone(used):
+    """生成不重复的 11 位手机号。"""
+    while True:
+        phone = "1" + rng.choice("35789") + "".join(rng.choice("0123456789") for _ in range(9))
+        if phone not in used:
+            used.add(phone)
+            return phone
+
+
+def _random_date(start, end):
+    """在 start=(年,月,日) ~ end=(年,月,日) 之间随机取一天。"""
+    s = datetime.date(*start)
+    e = datetime.date(*end)
+    delta = (e - s).days
+    return s + datetime.timedelta(days=rng.randint(0, delta))
+
+
+def _random_datetime(start, end):
+    """在 start ~ end 之间随机取一个日期时间。"""
+    day = _random_date(start, end)
+    return datetime.datetime.combine(
+        day, datetime.time(rng.randint(0, 23), rng.randint(0, 59), rng.randint(0, 59))
+    )
+
+
+def random_order_date():
+    """在 2026-09-01 ~ 2026-12-10 之间随机取一天。"""
+    return _random_date((2026, 9, 1), (2026, 12, 10))
+
+
+def random_order_time():
+    """下单时间：60% 落在午间/晚间高峰，其余营业时段随机。"""
+    day = random_order_date()
+    if rng.random() < 0.60:
+        hour = rng.choice([12, 12, 13, 13, 14, 18, 19, 19, 20, 20, 21])
+    else:
+        hour = rng.randint(8, 21)
+    minute = rng.randint(0, 59)
+    second = rng.randint(0, 59)
+    return datetime.datetime.combine(day, datetime.time(hour, minute, second))
+
+
+def insert_many(cursor, sql, rows, label):
+    """分批 executemany 插入，避免一次塞太多行。"""
+    total = len(rows)
+    for i in range(0, total, BATCH):
+        chunk = rows[i:i + BATCH]
+        cursor.executemany(sql, chunk)
+    print(f"  {label}: {total} 行")
+
+
+# ---------------------------------------------------------------------------
+# 造数主流程
+# ---------------------------------------------------------------------------
+def main():
+    parser = argparse.ArgumentParser(description="奶茶 BOM 系统批量造数")
+    parser.add_argument("--sample", action="store_true", help="小样本模式（约 1 万订单）")
+    args = parser.parse_args()
+
+    targets = SAMPLE_TARGETS if args.sample else FULL_TARGETS
+
+    if not DB_CONFIG["password"]:
+        DB_CONFIG["password"] = getpass.getpass("MySQL root 密码：")
+
+    conn = pymysql.connect(**DB_CONFIG)
+    cursor = conn.cursor()
+    print(f"连接数据库 {DB_CONFIG['host']}:{DB_CONFIG['port']}/{DB_CONFIG['database']}，"
+          f"{'小样本' if args.sample else '全量'}模式\n")
+
+    # 业务表先清空（外键检查临时关闭），保证重复执行结果一致
+    cursor.execute("SET FOREIGN_KEY_CHECKS = 0")
+    truncate_tables = [
+        "daily_settle", "stock_log", "order_item", "orders", "store_stock",
+        "purchase_item", "purchase_order", "recipe_item", "material",
+        "supplier", "material_category", "product_spec", "product", "category",
+        "member", "member_level", "employee", "store",
+    ]
+    for table in truncate_tables:
+        cursor.execute(f"TRUNCATE TABLE `{table}`")
+    cursor.execute("SET FOREIGN_KEY_CHECKS = 1")
+
+    try:
+        # 1. 门店 store -----------------------------------------------------
+        stores = []
+        for i in range(targets["stores"]):
+            stores.append((
+                f"S{i+1:03d}",
+                f"{CITIES[i % len(CITIES)]}{faker.street_name()}店",
+                CITIES[i % len(CITIES)],
+                faker.address().split("\n")[0],
+                unique_phone(set()),
+                datetime.time(8, 0),
+                datetime.time(22, 0),
+                1,
+            ))
+        insert_many(
+            cursor,
+            "INSERT INTO store (store_code, store_name, city, address, phone, "
+            "open_time, close_time, status) VALUES (%s,%s,%s,%s,%s,%s,%s,%s)",
+            stores, "store 门店")
+        store_ids = [i + 1 for i in range(len(stores))]
+
+        # 2. 员工 employee --------------------------------------------------
+        used_phones = set()
+        employees = []
+        positions = ["店长", "副店长", "店员", "店员", "兼职"]
+        emp_rows = []
+        for sid in store_ids:
+            for j, position in enumerate(positions):
+                emp_no = f"E2026{len(emp_rows)+1:04d}"
+                emp_rows.append((
+                    emp_no, sid, faker.name(),
+                    rng.choice(["M", "F"]),
+                    unique_phone(used_phones),
+                    position,
+                    _random_date((2018, 1, 1), (2025, 12, 31)),
+                    1,
+                ))
+        insert_many(
+            cursor,
+            "INSERT INTO employee (emp_no, store_id, emp_name, gender, phone, "
+            "position, hire_date, status) VALUES (%s,%s,%s,%s,%s,%s,%s,%s)",
+            emp_rows, "employee 员工")
+        # 每个门店对应的员工 ID 列表
+        emp_by_store = {sid: [] for sid in store_ids}
+        for idx, row in enumerate(emp_rows, start=1):
+            emp_by_store[row[1]].append(idx)
+
+        # 3. 会员等级 member_level ------------------------------------------
+        level_rows = [(lid, lname, discount, upgrade, f"{lname}等级")
+                      for lid, lname, discount, upgrade in LEVELS]
+        insert_many(
+            cursor,
+            "INSERT INTO member_level (level_id, level_name, discount, upgrade_amount, remark) "
+            "VALUES (%s,%s,%s,%s,%s)",
+            level_rows, "member_level 会员等级")
+
+        # 4. 会员 member -----------------------------------------------------
+        used_member_phones = set()
+        members = []
+        level_weights = [1] * 40 + [2] * 25 + [3] * 18 + [4] * 12 + [5] * 5
+        for i in range(targets["members"]):
+            level_id = rng.choice(level_weights)
+            total_amount = round(rng.uniform(0, 6000), 2)
+            members.append((
+                f"M{i+1:011d}",
+                unique_phone(used_member_phones),
+                faker.name() if rng.random() < 0.7 else None,
+                rng.choice(["M", "F", "U"]),
+                _random_date((1990, 1, 1), (2008, 12, 31)),
+                level_id,
+                total_amount,
+                int(total_amount * 10),
+                _random_datetime((2020, 1, 1), (2026, 12, 10)),
+                1,
+            ))
+        insert_many(
+            cursor,
+            "INSERT INTO member (member_no, phone, nickname, gender, birthday, level_id, "
+            "total_amount, points, register_time, status) VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s)",
+            members, "member 会员")
+        member_ids = [i + 1 for i in range(len(members))]
+
+        # 5. 商品品类 category ----------------------------------------------
+        category_rows = [(name, idx + 1, 1) for idx, name in enumerate(CATEGORY_NAMES)]
+        insert_many(
+            cursor,
+            "INSERT INTO category (category_name, sort_no, status) VALUES (%s,%s,%s)",
+            category_rows, "category 品类")
+        category_ids = [i + 1 for i in range(len(category_rows))]
+
+        # 6. 单品 product ----------------------------------------------------
+        product_rows = []
+        for i, pname in enumerate(MATERIAL_NAMES[:targets["products"]]):
+            base_price = round(rng.uniform(12, 28), 2)
+            product_rows.append((
+                f"P{i+1:03d}", pname, rng.choice(category_ids),
+                faker.sentence(nb_words=6), base_price, 1,
+            ))
+        insert_many(
+            cursor,
+            "INSERT INTO product (product_code, product_name, category_id, description, "
+            "base_price, is_on_sale) VALUES (%s,%s,%s,%s,%s,%s)",
+            product_rows, "product 单品")
+        product_ids = [i + 1 for i in range(len(product_rows))]
+
+        # 7. 商品规格 product_spec ------------------------------------------
+        spec_defs = [("中杯", 500, 0), ("大杯", 700, 3), ("超大杯", 900, 5)]
+        spec_rows = []
+        spec_price_by_id = {}
+        spec_product_by_id = {}
+        pid = 1
+        for pidx, prod in enumerate(product_ids):
+            # 前 1/3 的单品做三个杯型，其余两个杯型
+            choices = spec_defs if pidx < 15 else spec_defs[:2]
+            for sname, ml, add in choices:
+                base = product_rows[pidx][4]
+                price = round(base + add, 2)
+                spec_rows.append((prod, sname, ml, price, 1))
+                spec_price_by_id[pid] = price
+                spec_product_by_id[pid] = prod
+                pid += 1
+        insert_many(
+            cursor,
+            "INSERT INTO product_spec (product_id, spec_name, size_ml, price, status) "
+            "VALUES (%s,%s,%s,%s,%s)",
+            spec_rows, "product_spec 规格")
+        spec_ids = list(range(1, len(spec_rows) + 1))
+
+        # 8. 原料类别 material_category --------------------------------------
+        mcat_names = ["乳制品", "茶底", "水果", "小料", "包材"]
+        mcat_rows = [(name, idx + 1) for idx, name in enumerate(mcat_names)]
+        insert_many(
+            cursor,
+            "INSERT INTO material_category (mcat_name, sort_no) VALUES (%s,%s)",
+            mcat_rows, "material_category 原料类别")
+        mcat_id_by_name = {name: idx + 1 for idx, name in enumerate(mcat_names)}
+
+        # 9. 供应商 supplier -------------------------------------------------
+        supplier_rows = [(name, faker.name(), unique_phone(set()),
+                          faker.address().split("\n")[0], 1)
+                         for name in SUPPLIER_NAMES]
+        insert_many(
+            cursor,
+            "INSERT INTO supplier (supplier_name, contact_person, phone, address, status) "
+            "VALUES (%s,%s,%s,%s,%s)",
+            supplier_rows, "supplier 供应商")
+        supplier_ids = [i + 1 for i in range(len(supplier_rows))]
+
+        # 10. 原料 material --------------------------------------------------
+        material_rows = []
+        material_price = {}
+        material_unit = {}
+        catalog = MATERIAL_CATALOG[:]
+        # 目录不足 60 种时，按类别补齐带序号的原料名
+        while len(catalog) < targets["materials"]:
+            cat = mcat_names[len(catalog) % len(mcat_names)]
+            catalog.append((cat, f"{cat}补充原料{len(catalog)+1}", "g", 0.005, 0.030))
+        for i, (cat, mname, unit, lo, hi) in enumerate(catalog[:targets["materials"]]):
+            price = round(rng.uniform(lo, hi), 4)
+            material_rows.append((
+                f"M{i+1:03d}", mname, mcat_id_by_name[cat],
+                rng.choice(supplier_ids), unit, price,
+                rng.choice([30, 60, 90, 180, 365]), 1,
+            ))
+            material_price[i + 1] = price
+            material_unit[i + 1] = unit
+        insert_many(
+            cursor,
+            "INSERT INTO material (material_code, material_name, mcat_id, supplier_id, "
+            "unit, unit_price, shelf_life_days, status) VALUES (%s,%s,%s,%s,%s,%s,%s,%s)",
+            material_rows, "material 原料")
+        material_ids = [i + 1 for i in range(len(material_rows))]
+
+        # 11. 配方明细 recipe_item -------------------------------------------
+        recipe_by_spec = {sid: [] for sid in spec_ids}
+        recipe_rows = []
+        for sid in spec_ids:
+            mat_count = rng.randint(4, 9)
+            mats = rng.sample(material_ids, mat_count)
+            for mid in mats:
+                unit = material_unit[mid]
+                if unit == "ml":
+                    qty = round(rng.uniform(120, 260), 3)
+                elif unit == "g":
+                    qty = round(rng.uniform(20, 80), 3)
+                else:
+                    qty = round(rng.uniform(1, 3), 3)
+                recipe_rows.append((sid, mid, qty, None))
+                recipe_by_spec[sid].append((mid, qty))
+        insert_many(
+            cursor,
+            "INSERT INTO recipe_item (spec_id, material_id, qty, remark) VALUES (%s,%s,%s,%s)",
+            recipe_rows, "recipe_item 配方明细")
+
+        # 12. 采购单 purchase_order + 13. 采购明细 purchase_item ---------------
+        po_rows = []
+        po_item_rows = []
+        po_seq = 1
+        for sid in store_ids:
+            for _ in range(20):
+                po_date = _random_datetime((2026, 10, 1), (2026, 12, 9))
+                supplier_id = rng.choice(supplier_ids)
+                emp_id = rng.choice(emp_by_store[sid])
+                status = 1 if rng.random() < 0.9 else 0
+                po_rows.append((
+                    f"PO{po_date.strftime('%Y%m%d')}{po_seq:03d}",
+                    supplier_id, sid, emp_id, po_date, 0.00, status, None,
+                ))
+                po_id = po_seq
+                item_mats = rng.sample(material_ids, rng.randint(3, 6))
+                total = 0.0
+                for mid in item_mats:
+                    qty = round(rng.uniform(50, 500), 3)
+                    unit_price = material_price[mid]
+                    total += qty * unit_price
+                    po_item_rows.append((po_id, mid, qty, unit_price))
+                po_rows[po_id - 1] = (
+                    po_rows[po_id - 1][0], supplier_id, sid, emp_id, po_date,
+                    round(total, 2), status, None)
+                po_seq += 1
+        insert_many(
+            cursor,
+            "INSERT INTO purchase_order (po_no, supplier_id, store_id, emp_id, order_date, "
+            "total_amount, status, remark) VALUES (%s,%s,%s,%s,%s,%s,%s,%s)",
+            po_rows, "purchase_order 采购单")
+        insert_many(
+            cursor,
+            "INSERT INTO purchase_item (po_id, material_id, qty, unit_price) VALUES (%s,%s,%s,%s)",
+            po_item_rows, "purchase_item 采购明细")
+
+        # 14. 门店库存 store_stock -------------------------------------------
+        stock_rows = []
+        stock_qty = {}  # (store_id, material_id) -> 当前库存
+        for sid in store_ids:
+            for mid in material_ids:
+                qty = round(rng.uniform(200, 3000), 3)
+                safety = round(rng.uniform(50, 200), 3)
+                stock_rows.append((sid, mid, qty, safety))
+                stock_qty[(sid, mid)] = qty
+        insert_many(
+            cursor,
+            "INSERT INTO store_stock (store_id, material_id, qty, safety_qty) VALUES (%s,%s,%s,%s)",
+            stock_rows, "store_stock 门店库存")
+
+        # 15. 订单 orders + 16. 订单明细 order_item ---------------------------
+        order_rows = []
+        item_rows = []
+        log_rows = []  # 销售扣减流水，与明细一一对应
+        order_seq = 1
+        order_daily = {}  # (store_id, date) -> 汇总
+
+        for _ in range(targets["orders"]):
+            sid = rng.choice(store_ids)
+            order_time = random_order_time()
+            # 30% 下单人是会员，其余为散客
+            member_id = rng.choice(member_ids) if rng.random() < 0.30 else None
+            emp_id = rng.choice(emp_by_store[sid])
+
+            item_count = rng.choices([1, 2, 3, 4], weights=[10, 30, 40, 20])[0]
+            order_amount = 0.0
+            total_qty = 0
+            order_items = []
+            for _k in range(item_count):
+                spec_id = rng.choice(spec_ids)
+                qty = rng.randint(1, 3)
+                unit_price = spec_price_by_id[spec_id]
+                order_items.append((spec_id, qty, unit_price))
+                order_amount += qty * unit_price
+                total_qty += qty
+
+            # 会员按等级折扣，散客不优惠
+            discount_amount = 0.00
+            if member_id is not None:
+                level_id = members[member_id - 1][5]
+                discount = dict((lid, d) for lid, _, d, _ in LEVELS)[level_id]
+                discount_amount = round(order_amount * (1 - discount), 2)
+            total_amount = round(order_amount - discount_amount, 2)
+
+            order_type = rng.choices([1, 2, 3], weights=[40, 35, 25])[0]
+            pay_method = rng.choices([1, 2, 3, 4], weights=[35, 30, 20, 15])[0]
+            status = rng.choices([0, 1, 2, 3], weights=[5, 5, 85, 5])[0]
+
+            order_no = order_time.strftime("%Y%m%d%H%M%S") + f"{order_seq:03d}"
+            order_rows.append((
+                order_no, sid, member_id, emp_id, order_time, order_type,
+                total_qty, total_amount, discount_amount, pay_method, status, None,
+            ))
+
+            # 订单明细 + 对应扣减流水
+            for spec_id, qty, unit_price in order_items:
+                item_rows.append((
+                    order_seq, spec_id, qty, unit_price,
+                    rng.choice(SWEETNESS), rng.choice(ICE), None,
+                ))
+                # 该规格配方的第一种原料作为本次扣减留痕（基线数据，
+                # 新订单的逐原料扣减由 C 的触发器完成）
+                recipe = recipe_by_spec[spec_id]
+                if recipe:
+                    mid, recipe_qty = recipe[0]
+                    deduction = round(recipe_qty * qty, 3)
+                    before = stock_qty[(sid, mid)]
+                    after = max(0.0, round(before - deduction, 3))
+                    stock_qty[(sid, mid)] = after
+                    log_rows.append((
+                        sid, mid, 2, -deduction, before, after,
+                        1, order_seq, None, emp_id, order_time,
+                    ))
+
+            # 日结汇总
+            day = order_time.date()
+            key = (sid, day)
+            agg = order_daily.setdefault(key, {"count": 0, "cups": 0, "revenue": 0.0})
+            agg["count"] += 1
+            agg["cups"] += total_qty
+            agg["revenue"] += total_amount
+
+            order_seq += 1
+
+        insert_many(
+            cursor,
+            "INSERT INTO orders (order_no, store_id, member_id, emp_id, order_time, order_type, "
+            "total_qty, total_amount, discount_amount, pay_method, status, remark) "
+            "VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s)",
+            order_rows, "orders 订单")
+        insert_many(
+            cursor,
+            "INSERT INTO order_item (order_id, spec_id, qty, unit_price, sweetness, ice, remark) "
+            "VALUES (%s,%s,%s,%s,%s,%s,%s)",
+            item_rows, "order_item 订单明细")
+
+        # 17. 库存流水：采购入库 + 销售扣减 -----------------------------------
+        inbound_log_rows = []
+        # 采购入库流水（按采购单门店）
+        for idx, po in enumerate(po_rows, start=1):
+            _, _, sid, emp_id, po_date, _, _, _ = po
+            for pi in po_item_rows:
+                if pi[0] == idx:
+                    mid, qty = pi[1], pi[2]
+                    before = stock_qty[(sid, mid)]
+                    after = round(before + qty, 3)
+                    stock_qty[(sid, mid)] = after
+                    inbound_log_rows.append((
+                        sid, mid, 1, qty, before, after,
+                        2, idx, f"B{po_date.strftime('%Y%m%d')}", emp_id, po_date,
+                    ))
+        all_log_rows = inbound_log_rows + log_rows
+        insert_many(
+            cursor,
+            "INSERT INTO stock_log (store_id, material_id, change_type, change_qty, before_qty, "
+            "after_qty, ref_type, ref_id, batch_no, emp_id, log_time) "
+            "VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s)",
+            all_log_rows, "stock_log 库存流水")
+
+        # 18. 日结报表 daily_settle -------------------------------------------
+        settle_rows = []
+        for (sid, day), agg in order_daily.items():
+            revenue = round(agg["revenue"], 2)
+            material_cost = round(revenue * 0.35, 2)  # 原料成本约占营业额 35%
+            settle_rows.append((sid, day, agg["count"], agg["cups"], revenue, material_cost))
+        insert_many(
+            cursor,
+            "INSERT INTO daily_settle (store_id, settle_date, order_count, cup_count, revenue, "
+            "material_cost) VALUES (%s,%s,%s,%s,%s,%s)",
+            settle_rows, "daily_settle 日结报表")
+
+        conn.commit()
+        print("\n造数完成。")
+
+        # 自检行数
+        checks = {
+            "store": targets["stores"],
+            "employee": targets["employees"],
+            "member": targets["members"],
+            "product": targets["products"],
+            "product_spec": len(spec_rows),
+            "material": targets["materials"],
+            "orders": targets["orders"],
+            "order_item": len(item_rows),
+            "stock_log": len(all_log_rows),
+            "daily_settle": len(settle_rows),
+        }
+        print("\n行数自检：")
+        for table, expect in checks.items():
+            cursor.execute(f"SELECT COUNT(*) FROM `{table}`")
+            actual = cursor.fetchone()[0]
+            flag = "OK" if actual == expect else "不一致"
+            print(f"  {table:<16} 期望 {expect:<7} 实际 {actual:<7} [{flag}]")
+
+    except Exception:
+        conn.rollback()
+        raise
+    finally:
+        cursor.close()
+        conn.close()
+
+
+if __name__ == "__main__":
+    main()
