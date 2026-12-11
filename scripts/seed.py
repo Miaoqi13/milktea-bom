@@ -24,6 +24,7 @@ import datetime
 import getpass
 import os
 import random
+import math as _math
 
 import pymysql
 from faker import Faker
@@ -86,46 +87,50 @@ SUPPLIER_NAMES = [
     "绿源包材厂", "南方乳品厂", "百果汇果业", "香醇奶油供应商",
 ]
 
-# 单品：(名称, 品类, 中杯价下限, 中杯价上限)
-# 产品名与价格带参照公开奶茶/果茶/咖啡菜单（平价奶茶 4-13 元、果茶 10-15 元、
-# 咖啡 10-18 元），不使用虚构价位。
+# 单品：(名称, 品类, 中杯价(元), 抽样最大销量)
+# 品名、标价、销量均取自美团公开抽样真实饮品（real_drinks.csv）；
+# 销量用于计算热销权重，订单按权重抽取单品，热门款出现更多。
 PRODUCTS = [
     # 奶茶
-    ("珍珠奶茶",       "奶茶", 7, 10),
-    ("经典奶茶",       "奶茶", 6,  9),
-    ("三拼霸霸奶茶",   "奶茶", 9, 12),
-    ("芋圆奶茶",       "奶茶", 8, 11),
-    ("芋泥波波奶茶",   "奶茶", 10, 13),
-    ("黑糖珍珠奶茶",   "奶茶", 9, 12),
-    ("红豆奶茶",       "奶茶", 7, 10),
-    ("烧仙草奶茶",     "奶茶", 8, 11),
-    ("可可奶茶",       "奶茶", 8, 11),
-    ("燕麦奶茶",       "奶茶", 8, 11),
+    ("珍珠奶茶",       "奶茶",  8.32, 2092773),
+    ("书亦烧仙草",     "奶茶", 12.01,  811317),
+    ("奶茶三兄弟",     "奶茶", 12.00,  407154),
+    ("鲜芋奶茶",       "奶茶", 15.00,  319713),
+    ("西米露奶茶",     "奶茶", 12.00,  218410),
+    ("双拼鲜乳茶",     "奶茶", 11.00,   22921),
+    ("血糯米奶茶",     "奶茶", 10.80,   44004),
+    ("厚芋泥波波奶茶", "奶茶", 12.80,    8342),
+    ("波霸奶茶",       "奶茶",  9.90,    7479),
+    ("椰果奶茶",       "奶茶",  9.00,    1813),
     # 果茶
-    ("冰鲜柠檬水",     "果茶", 4,  7),
-    ("棒打鲜橙",       "果茶", 9, 13),
-    ("芝士葡萄",       "果茶", 12, 15),
-    ("葡萄果茶",       "果茶", 10, 14),
-    ("百香果双响炮",   "果茶", 10, 14),
-    ("黄皮百香果茶",   "果茶", 10, 14),
-    ("草莓果茶",       "果茶", 11, 15),
-    ("蜜桃乌龙",       "果茶", 10, 14),
-    ("青提冰茶",       "果茶", 11, 15),
-    ("芒果果茶",       "果茶", 10, 14),
+    ("芒果绿茶",       "果茶",  6.00,  747417),
+    ("莓莓果茶",       "果茶", 18.90,  373756),
+    ("奶霜莓莓果茶",   "果茶", 14.00,  282184),
+    ("百香柠檬蜜摇摇冻", "果茶", 11.90,   77356),
+    ("葡萄芋圆冻冻",   "果茶", 11.50,    8393),
+    ("芝士草莓奶盖",   "果茶", 14.80,    9585),
+    ("翡翠柠檬",       "果茶", 11.60,    2627),
+    ("柠檬菠萝饮",     "果茶",  6.00,   37729),
+    ("芒果普吉岛",     "果茶", 11.20,    1040),
+    ("葡萄柚益菌多",   "果茶", 11.90,    5985),
     # 咖啡
-    ("生椰拿铁",       "咖啡", 12, 18),
-    ("美式咖啡",       "咖啡", 10, 15),
-    ("抹茶拿铁",       "咖啡", 12, 16),
-    ("燕麦拿铁",       "咖啡", 12, 17),
-    ("可可拿铁",       "咖啡", 11, 16),
+    ("珍珠拿铁咖啡",   "咖啡", 11.90,  271489),
+    ("拿铁咖啡",       "咖啡", 15.00,    2422),
+    ("咖啡麦旋酷",     "咖啡",  5.00,   28413),
+    ("伯爵红茶玛奇朵", "咖啡", 22.00,      19),
+    ("焦糖红茶玛奇朵", "咖啡", 22.00,      13),
     # 纯茶
-    ("茉莉绿茶",       "纯茶", 8, 12),
-    ("凤凰单丛茶",     "纯茶", 12, 16),
-    ("乌龙茶",         "纯茶", 8, 12),
-    # 奶昔
-    ("草莓奶昔",       "奶昔", 12, 16),
-    ("奥利奥奶昔",     "奶昔", 12, 16),
+    ("四季春茶",       "纯茶",  3.00,   92233),
+    ("岩盐芝士红茶",   "纯茶",  9.90,   57144),
+    ("金色山脉宝藏茶", "纯茶", 25.00,    1123),
+    # 奶昔 / 酸奶冰
+    ("草莓啵啵酸奶",   "奶昔", 16.90,   56081),
+    ("葡萄酸奶冰",     "奶昔", 14.90,   34316),
 ]
+
+# 由真实销量取对数映射成热销权重（1~13 之间），避免头部爆款权重过大
+def _popularity(sales):
+    return round(1 + 9 * _math.log10(1 + sales) / _math.log10(1 + 2092773), 2)
 
 # 原料：(类别, 名称, 单位, 单价下限, 单价上限)
 # 配料与单杯用量参照公开奶茶配方（茶汤 150-300ml、奶基底 40-100、珍珠/小料 25-80g）。
@@ -388,14 +393,16 @@ def main():
         cat_id_by_name = {name: i + 1 for i, name in enumerate(CATEGORY_NAMES)}
         product_rows = []
         product_cat_by_id = {}
-        for i, (pname, pcat, plo, phi) in enumerate(PRODUCTS[:targets["products"]]):
-            base_price = round(rng.uniform(plo, phi), 2)
+        product_weight = {}
+        for i, (pname, pcat, price, sales) in enumerate(PRODUCTS[:targets["products"]]):
             pid = i + 1
+            base_price = round(price, 2)
             product_rows.append((
                 f"P{pid:03d}", pname, cat_id_by_name[pcat],
                 faker.sentence(nb_words=6), base_price, 1,
             ))
             product_cat_by_id[pid] = pcat
+            product_weight[pid] = _popularity(sales)
         insert_many(
             cursor,
             "INSERT INTO product (product_code, product_name, category_id, description, "
@@ -408,6 +415,7 @@ def main():
         spec_rows = []
         spec_price_by_id = {}
         spec_product_by_id = {}
+        product_specs = {pid: [] for pid in product_ids}
         pid = 1
         for pidx, prod in enumerate(product_ids):
             # 前 1/3 的单品做三个杯型，其余两个杯型
@@ -418,6 +426,7 @@ def main():
                 spec_rows.append((prod, sname, ml, price, 1))
                 spec_price_by_id[pid] = price
                 spec_product_by_id[pid] = prod
+                product_specs[prod].append(pid)
                 pid += 1
         insert_many(
             cursor,
@@ -608,7 +617,10 @@ def main():
             total_qty = 0
             order_items = []
             for _k in range(item_count):
-                spec_id = rng.choice(spec_ids)
+                # 按真实销量权重选单品，再选该单品的杯型
+                prod_pick = rng.choices(
+                    product_ids, weights=[product_weight[p] for p in product_ids])[0]
+                spec_id = rng.choice(product_specs[prod_pick])
                 qty = rng.randint(1, 3)
                 unit_price = spec_price_by_id[spec_id]
                 order_items.append((spec_id, qty, unit_price))
