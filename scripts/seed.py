@@ -86,62 +86,115 @@ SUPPLIER_NAMES = [
     "绿源包材厂", "南方乳品厂", "百果汇果业", "香醇奶油供应商",
 ]
 
-# 原料：(类别, 名称, 单位, 单价下限, 单价上限)
-MATERIAL_CATALOG = [
-    # 茶底（ml）
-    ("茶底", "红茶茶汤", "ml", 0.002, 0.006),
-    ("茶底", "绿茶茶汤", "ml", 0.002, 0.006),
-    ("茶底", "乌龙茶汤", "ml", 0.003, 0.008),
-    ("茶底", "茉莉茶汤", "ml", 0.003, 0.008),
-    ("茶底", "普洱茶汤", "ml", 0.003, 0.009),
-    ("茶底", "白茶茶汤", "ml", 0.003, 0.009),
-    # 乳制品（ml）
-    ("乳制品", "牛奶", "ml", 0.006, 0.012),
-    ("乳制品", "椰浆", "ml", 0.008, 0.015),
-    ("乳制品", "淡奶油", "ml", 0.015, 0.025),
-    ("乳制品", "炼乳", "ml", 0.010, 0.018),
-    ("乳制品", "芝士奶盖", "ml", 0.012, 0.020),
-    ("乳制品", "燕麦奶", "ml", 0.008, 0.014),
-    ("乳制品", "豆奶", "ml", 0.006, 0.011),
-    # 水果（g）
-    ("水果", "芒果果粒", "g", 0.020, 0.040),
-    ("水果", "葡萄果粒", "g", 0.018, 0.035),
-    ("水果", "草莓果粒", "g", 0.025, 0.045),
-    ("水果", "柠檬片", "g", 0.010, 0.020),
-    ("水果", "百香果浆", "g", 0.015, 0.030),
-    ("水果", "蜜桃果肉", "g", 0.018, 0.032),
-    ("水果", "蓝莓果粒", "g", 0.025, 0.045),
-    ("水果", "橙子果粒", "g", 0.012, 0.025),
-    ("水果", "青提果粒", "g", 0.020, 0.038),
-    ("水果", "菠萝果粒", "g", 0.012, 0.022),
-    ("水果", "西瓜果粒", "g", 0.010, 0.018),
-    # 小料（g）
-    ("小料", "珍珠", "g", 0.005, 0.010),
-    ("小料", "芋圆", "g", 0.006, 0.012),
-    ("小料", "红豆", "g", 0.005, 0.010),
-    ("小料", "布丁", "g", 0.007, 0.013),
-    ("小料", "椰果", "g", 0.005, 0.010),
-    ("小料", "脆啵啵", "g", 0.006, 0.011),
-    ("小料", "仙草冻", "g", 0.004, 0.009),
-    ("小料", "燕麦", "g", 0.006, 0.012),
-    ("小料", "西米", "g", 0.004, 0.008),
-    ("小料", "麻薯", "g", 0.008, 0.014),
-    ("小料", "葡萄干", "g", 0.008, 0.015),
-    # 包材（个/包）
-    ("包材", "纸杯", "个", 0.30, 0.60),
-    ("包材", "杯盖", "个", 0.10, 0.25),
-    ("包材", "吸管", "个", 0.05, 0.12),
-    ("包材", "封口膜", "个", 0.04, 0.10),
-    ("包材", "手提袋", "个", 0.20, 0.45),
+# 单品：(名称, 品类, 中杯价下限, 中杯价上限)
+# 产品名与价格带参照公开奶茶/果茶/咖啡菜单（平价奶茶 4-13 元、果茶 10-15 元、
+# 咖啡 10-18 元），不使用虚构价位。
+PRODUCTS = [
+    # 奶茶
+    ("珍珠奶茶",       "奶茶", 7, 10),
+    ("经典奶茶",       "奶茶", 6,  9),
+    ("三拼霸霸奶茶",   "奶茶", 9, 12),
+    ("芋圆奶茶",       "奶茶", 8, 11),
+    ("芋泥波波奶茶",   "奶茶", 10, 13),
+    ("黑糖珍珠奶茶",   "奶茶", 9, 12),
+    ("红豆奶茶",       "奶茶", 7, 10),
+    ("烧仙草奶茶",     "奶茶", 8, 11),
+    ("可可奶茶",       "奶茶", 8, 11),
+    ("燕麦奶茶",       "奶茶", 8, 11),
+    # 果茶
+    ("冰鲜柠檬水",     "果茶", 4,  7),
+    ("棒打鲜橙",       "果茶", 9, 13),
+    ("芝士葡萄",       "果茶", 12, 15),
+    ("葡萄果茶",       "果茶", 10, 14),
+    ("百香果双响炮",   "果茶", 10, 14),
+    ("黄皮百香果茶",   "果茶", 10, 14),
+    ("草莓果茶",       "果茶", 11, 15),
+    ("蜜桃乌龙",       "果茶", 10, 14),
+    ("青提冰茶",       "果茶", 11, 15),
+    ("芒果果茶",       "果茶", 10, 14),
+    # 咖啡
+    ("生椰拿铁",       "咖啡", 12, 18),
+    ("美式咖啡",       "咖啡", 10, 15),
+    ("抹茶拿铁",       "咖啡", 12, 16),
+    ("燕麦拿铁",       "咖啡", 12, 17),
+    ("可可拿铁",       "咖啡", 11, 16),
+    # 纯茶
+    ("茉莉绿茶",       "纯茶", 8, 12),
+    ("凤凰单丛茶",     "纯茶", 12, 16),
+    ("乌龙茶",         "纯茶", 8, 12),
+    # 奶昔
+    ("草莓奶昔",       "奶昔", 12, 16),
+    ("奥利奥奶昔",     "奶昔", 12, 16),
 ]
 
-MATERIAL_NAMES = [
-    "经典奶茶", "珍珠奶茶", "杨枝甘露", "芋泥波波奶茶", "葡萄果茶",
-    "柠檬茶", "百香果双响炮", "蜜桃乌龙", "茉莉奶绿", "红豆奶茶",
-    "烧仙草", "抹茶拿铁", "生椰拿铁", "美式咖啡", "可可奶茶",
-    "芒果冰沙", "草莓奶昔", "椰子奶茶", "哈密瓜果茶", "蓝莓果茶",
-    "黑糖珍珠奶茶", "燕麦拿铁", "桂花酒酿奶茶", "奥利奥奶昔", "芝士葡萄",
-    "满杯橙子", "杨梅果茶", "山楂果茶", "烤奶", "青提冰茶",
+# 原料：(类别, 名称, 单位, 单价下限, 单价上限)
+# 配料与单杯用量参照公开奶茶配方（茶汤 150-300ml、奶基底 40-100、珍珠/小料 25-80g）。
+MATERIAL_CATALOG = [
+    # 茶底 / 咖啡液（ml）
+    ("茶底", "阿萨姆红茶",   "ml", 0.002, 0.005),
+    ("茶底", "锡兰红茶",     "ml", 0.002, 0.005),
+    ("茶底", "乌龙茶汤",     "ml", 0.003, 0.008),
+    ("茶底", "茉莉绿茶汤",   "ml", 0.003, 0.008),
+    ("茶底", "普洱茶汤",     "ml", 0.003, 0.009),
+    ("茶底", "白茶汤",       "ml", 0.003, 0.009),
+    ("茶底", "凤凰单丛汤",   "ml", 0.004, 0.010),
+    ("茶底", "鸭屎香茶汤",   "ml", 0.004, 0.010),
+    ("茶底", "浓缩咖啡液",   "ml", 0.006, 0.012),
+    ("茶底", "红茶汤",       "ml", 0.002, 0.005),
+    # 乳制品（ml / g）
+    ("乳制品", "全脂牛奶",   "ml", 0.006, 0.012),
+    ("乳制品", "奶茶伴侣粉", "g",  0.008, 0.015),
+    ("乳制品", "椰浆",       "ml", 0.008, 0.015),
+    ("乳制品", "淡奶油",     "ml", 0.015, 0.025),
+    ("乳制品", "芝士奶盖",   "g",  0.012, 0.020),
+    ("乳制品", "燕麦奶",     "ml", 0.008, 0.014),
+    ("乳制品", "豆奶",       "ml", 0.006, 0.011),
+    ("乳制品", "炼乳",       "g",  0.010, 0.018),
+    ("乳制品", "奶油顶",     "g",  0.014, 0.024),
+    ("乳制品", "椰奶",       "ml", 0.008, 0.014),
+    ("乳制品", "酸奶",       "g",  0.007, 0.013),
+    ("乳制品", "奶基底",     "ml", 0.007, 0.013),
+    # 水果（g / ml）
+    ("水果", "葡萄果肉",     "g",  0.018, 0.035),
+    ("水果", "柠檬片",       "g",  0.010, 0.020),
+    ("水果", "百香果浆",     "g",  0.015, 0.030),
+    ("水果", "芒果果粒",     "g",  0.020, 0.040),
+    ("水果", "草莓果粒",     "g",  0.025, 0.045),
+    ("水果", "蜜桃果肉",     "g",  0.018, 0.032),
+    ("水果", "橙子果粒",     "g",  0.012, 0.025),
+    ("水果", "青提果粒",     "g",  0.020, 0.038),
+    ("水果", "黄皮果粒",     "g",  0.015, 0.028),
+    ("水果", "蓝莓果粒",     "g",  0.025, 0.045),
+    ("水果", "菠萝果粒",     "g",  0.012, 0.022),
+    ("水果", "西瓜果粒",     "g",  0.010, 0.018),
+    ("水果", "葡萄汁",       "ml", 0.008, 0.020),
+    ("水果", "柠檬汁",       "ml", 0.006, 0.014),
+    ("水果", "草莓果酱",     "g",  0.012, 0.024),
+    ("水果", "杨梅果粒",     "g",  0.018, 0.034),
+    ("水果", "雪梨果粒",     "g",  0.010, 0.020),
+    # 小料 / 糖（g）
+    ("小料", "黑珍珠",       "g",  0.005, 0.010),
+    ("小料", "芋圆",         "g",  0.006, 0.012),
+    ("小料", "椰果",         "g",  0.005, 0.010),
+    ("小料", "布丁",         "g",  0.007, 0.013),
+    ("小料", "红豆",         "g",  0.005, 0.010),
+    ("小料", "仙草冻",       "g",  0.004, 0.009),
+    ("小料", "脆啵啵",       "g",  0.006, 0.011),
+    ("小料", "燕麦",         "g",  0.006, 0.012),
+    ("小料", "西米",         "g",  0.004, 0.008),
+    ("小料", "芋泥",         "g",  0.008, 0.015),
+    ("小料", "奥利奥碎",     "g",  0.008, 0.014),
+    ("小料", "葡萄干",       "g",  0.008, 0.015),
+    ("小料", "果糖",         "g",  0.004, 0.008),
+    # 包材（个 / 包）
+    ("包材", "纸杯",         "个", 0.30, 0.60),
+    ("包材", "杯盖",         "个", 0.10, 0.25),
+    ("包材", "吸管",         "个", 0.05, 0.12),
+    ("包材", "封口膜",       "个", 0.04, 0.10),
+    ("包材", "手提袋",       "个", 0.20, 0.45),
+    ("包材", "餐巾纸",       "包", 0.03, 0.08),
+    ("包材", "搅拌棒",       "个", 0.02, 0.06),
+    ("包材", "打包袋",       "个", 0.15, 0.35),
 ]
 
 SWEETNESS = ["无糖", "三分", "五分", "七分", "正常"]
@@ -332,13 +385,17 @@ def main():
         category_ids = [i + 1 for i in range(len(category_rows))]
 
         # 6. 单品 product ----------------------------------------------------
+        cat_id_by_name = {name: i + 1 for i, name in enumerate(CATEGORY_NAMES)}
         product_rows = []
-        for i, pname in enumerate(MATERIAL_NAMES[:targets["products"]]):
-            base_price = round(rng.uniform(12, 28), 2)
+        product_cat_by_id = {}
+        for i, (pname, pcat, plo, phi) in enumerate(PRODUCTS[:targets["products"]]):
+            base_price = round(rng.uniform(plo, phi), 2)
+            pid = i + 1
             product_rows.append((
-                f"P{i+1:03d}", pname, rng.choice(category_ids),
+                f"P{pid:03d}", pname, cat_id_by_name[pcat],
                 faker.sentence(nb_words=6), base_price, 1,
             ))
+            product_cat_by_id[pid] = pcat
         insert_many(
             cursor,
             "INSERT INTO product (product_code, product_name, category_id, description, "
@@ -347,7 +404,7 @@ def main():
         product_ids = [i + 1 for i in range(len(product_rows))]
 
         # 7. 商品规格 product_spec ------------------------------------------
-        spec_defs = [("中杯", 500, 0), ("大杯", 700, 3), ("超大杯", 900, 5)]
+        spec_defs = [("中杯", 500, 0), ("大杯", 660, 3), ("超大杯", 700, 5)]
         spec_rows = []
         spec_price_by_id = {}
         spec_product_by_id = {}
@@ -393,6 +450,8 @@ def main():
         material_rows = []
         material_price = {}
         material_unit = {}
+        material_cat = {}
+        material_name = {}
         catalog = MATERIAL_CATALOG[:]
         # 目录不足 60 种时，按类别补齐带序号的原料名
         while len(catalog) < targets["materials"]:
@@ -400,13 +459,16 @@ def main():
             catalog.append((cat, f"{cat}补充原料{len(catalog)+1}", "g", 0.005, 0.030))
         for i, (cat, mname, unit, lo, hi) in enumerate(catalog[:targets["materials"]]):
             price = round(rng.uniform(lo, hi), 4)
+            mid = i + 1
             material_rows.append((
-                f"M{i+1:03d}", mname, mcat_id_by_name[cat],
+                f"M{mid:03d}", mname, mcat_id_by_name[cat],
                 rng.choice(supplier_ids), unit, price,
                 rng.choice([30, 60, 90, 180, 365]), 1,
             ))
-            material_price[i + 1] = price
-            material_unit[i + 1] = unit
+            material_price[mid] = price
+            material_unit[mid] = unit
+            material_cat[mid] = cat
+            material_name[mid] = mname
         insert_many(
             cursor,
             "INSERT INTO material (material_code, material_name, mcat_id, supplier_id, "
@@ -414,20 +476,62 @@ def main():
             material_rows, "material 原料")
         material_ids = [i + 1 for i in range(len(material_rows))]
 
+        # 按类别整理原料池，配方按品类匹配真实用料
+        pool = {c: [m for m in material_ids if material_cat[m] == c] for c in mcat_names}
+        coffee_mid = next((m for m in material_ids if material_name[m] == "浓缩咖啡液"), None)
+        sugar_mid = next((m for m in material_ids if material_name[m] == "果糖"), None)
+        tea_pool = [m for m in pool["茶底"] if m != coffee_mid]
+        pack_base = [m for m in pool["包材"] if material_name[m] in ("纸杯", "杯盖", "吸管")]
+
+        def _recipe_qty(mid):
+            cat = material_cat[mid]
+            unit = material_unit[mid]
+            if cat == "包材":
+                return 1.0
+            if material_name[mid] == "果糖":
+                return round(rng.uniform(15, 35), 3)
+            if cat == "茶底":  # 茶汤 / 咖啡液
+                return round(rng.uniform(150, 280), 3)
+            if cat == "乳制品":
+                return round(rng.uniform(40, 100), 3) if unit == "ml" else round(rng.uniform(20, 50), 3)
+            if cat == "水果":
+                return round(rng.uniform(30, 60), 3) if unit == "ml" else round(rng.uniform(30, 80), 3)
+            return round(rng.uniform(25, 80), 3)  # 小料
+
         # 11. 配方明细 recipe_item -------------------------------------------
         recipe_by_spec = {sid: [] for sid in spec_ids}
         recipe_rows = []
         for sid in spec_ids:
-            mat_count = rng.randint(4, 9)
-            mats = rng.sample(material_ids, mat_count)
-            for mid in mats:
-                unit = material_unit[mid]
-                if unit == "ml":
-                    qty = round(rng.uniform(120, 260), 3)
-                elif unit == "g":
-                    qty = round(rng.uniform(20, 80), 3)
-                else:
-                    qty = round(rng.uniform(1, 3), 3)
+            prod = spec_product_by_id[sid]
+            pcat = product_cat_by_id[prod]
+            chosen = []  # (mid, 说明)
+
+            def add(mids):
+                for m in mids:
+                    if m and m not in chosen:
+                        chosen.append(m)
+
+            if pcat == "奶茶":
+                add(rng.sample(tea_pool, 1))
+                add(rng.sample(pool["乳制品"], 1))
+                add(rng.sample(pool["小料"], rng.randint(1, 2)))
+                add([sugar_mid])
+            elif pcat == "果茶":
+                add(rng.sample(tea_pool, 1))
+                add(rng.sample(pool["水果"], rng.randint(1, 2)))
+                add([sugar_mid])
+            elif pcat == "咖啡":
+                add([coffee_mid])
+                add(rng.sample(pool["乳制品"], 1))
+            elif pcat == "纯茶":
+                add(rng.sample(tea_pool, 1))
+            else:  # 奶昔
+                add(rng.sample(pool["乳制品"], 1))
+                add(rng.sample(pool["水果"] + pool["小料"], rng.randint(1, 2)))
+            add(pack_base)
+
+            for mid in chosen:
+                qty = _recipe_qty(mid)
                 recipe_rows.append((sid, mid, qty, None))
                 recipe_by_spec[sid].append((mid, qty))
         insert_many(
@@ -499,7 +603,7 @@ def main():
             member_id = rng.choice(member_ids) if rng.random() < 0.30 else None
             emp_id = rng.choice(emp_by_store[sid])
 
-            item_count = rng.choices([1, 2, 3, 4], weights=[10, 30, 40, 20])[0]
+            item_count = rng.choices([1, 2, 3, 4], weights=[5, 14, 44, 37])[0]
             order_amount = 0.0
             total_qty = 0
             order_items = []
