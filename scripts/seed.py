@@ -14,12 +14,14 @@ scripts/seed.py  奶茶 BOM 系统批量造数脚本（成员 B）
 用法：
     python scripts/seed.py --sample    # 小样本：约 1 万订单，先把流程跑通
     python scripts/seed.py             # 全量：8 万订单 / 25 万明细
+    python scripts/seed.py --export-csv # 造数后导出样例 CSV 到 data/sample/（供 03 加载演示）
 
 数据库连接参数读环境变量（不要把密码写死进代码）：
     MILKTEA_DB_HOST / MILKTEA_DB_PORT / MILKTEA_DB_USER / MILKTEA_DB_PASSWORD / MILKTEA_DB_NAME
 """
 
 import argparse
+import csv
 import datetime
 import getpass
 import os
@@ -269,12 +271,61 @@ def insert_many(cursor, sql, rows, label):
     print(f"  {label}: {total} 行")
 
 
+# 导出 CSV 时各表列顺序（与 03_load.sql 一一对应）；
+# 第三项为抽样行数上限，None 表示整表导出。
+CSV_TABLES = [
+    ("member_level", ["level_id", "level_name", "discount", "upgrade_amount", "remark"], None),
+    ("category", ["category_name", "sort_no", "status"], None),
+    ("material_category", ["mcat_name", "sort_no"], None),
+    ("supplier", ["supplier_name", "contact_person", "phone", "address", "status"], None),
+    ("store", ["store_code", "store_name", "city", "address", "phone", "open_time", "close_time", "status"], None),
+    ("employee", ["emp_no", "store_id", "emp_name", "gender", "phone", "position", "hire_date", "status"], None),
+    ("member", ["member_no", "phone", "nickname", "gender", "birthday", "level_id",
+                "total_amount", "points", "register_time", "status"], 1000),
+    ("product", ["product_code", "product_name", "category_id", "description", "base_price", "is_on_sale"], None),
+    ("product_spec", ["product_id", "spec_name", "size_ml", "price", "status"], None),
+    ("material", ["material_code", "material_name", "mcat_id", "supplier_id", "unit",
+                  "unit_price", "shelf_life_days", "status"], None),
+    ("recipe_item", ["spec_id", "material_id", "qty", "remark"], None),
+    ("purchase_order", ["po_no", "supplier_id", "store_id", "emp_id", "order_date",
+                        "total_amount", "status", "remark"], None),
+    ("purchase_item", ["po_id", "material_id", "qty", "unit_price"], None),
+    ("store_stock", ["store_id", "material_id", "qty", "safety_qty"], None),
+    ("orders", ["order_no", "store_id", "member_id", "emp_id", "order_time", "order_type",
+                "total_qty", "total_amount", "discount_amount", "pay_method", "status", "remark"], 1000),
+    ("order_item", ["order_id", "spec_id", "qty", "unit_price", "sweetness", "ice", "remark"], 1000),
+    ("stock_log", ["store_id", "material_id", "change_type", "change_qty", "before_qty",
+                   "after_qty", "ref_type", "ref_id", "batch_no", "emp_id", "log_time"], 1000),
+    ("daily_settle", ["store_id", "settle_date", "order_count", "cup_count", "revenue", "material_cost"], None),
+]
+
+
+def export_csv(cursor):
+    """把当前库按 03_load.sql 的列顺序导出到 data/sample/，供 LOAD DATA 演示。"""
+    base = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "data", "sample")
+    os.makedirs(base, exist_ok=True)
+    for table, cols, cap in CSV_TABLES:
+        sql = f"SELECT {', '.join(f'`{c}`' for c in cols)} FROM `{table}`"
+        if cap:
+            sql += f" LIMIT {cap}"
+        cursor.execute(sql)
+        rows = cursor.fetchall()
+        path = os.path.join(base, f"{table}.csv")
+        with open(path, "w", encoding="utf-8-sig", newline="") as f:
+            w = csv.writer(f)
+            w.writerow(cols)
+            for r in rows:
+                w.writerow(["" if v is None else v for v in r])
+        print(f"  导出 {table}.csv: {len(rows)} 行")
+
+
 # ---------------------------------------------------------------------------
 # 造数主流程
 # ---------------------------------------------------------------------------
 def main():
     parser = argparse.ArgumentParser(description="奶茶 BOM 系统批量造数")
     parser.add_argument("--sample", action="store_true", help="小样本模式（约 1 万订单）")
+    parser.add_argument("--export-csv", action="store_true", help="造数后导出样例 CSV 到 data/sample/")
     args = parser.parse_args()
 
     targets = SAMPLE_TARGETS if args.sample else FULL_TARGETS
@@ -359,9 +410,13 @@ def main():
         used_member_phones = set()
         members = []
         level_weights = [1] * 40 + [2] * 25 + [3] * 18 + [4] * 12 + [5] * 5
+        # 各等级对应的累计消费区间（元），保证消费额达到该等级升级门槛
+        level_bands = {1: (0, 500), 2: (500, 2000), 3: (2000, 5000),
+                       4: (5000, 10000), 5: (10000, 15000)}
         for i in range(targets["members"]):
             level_id = rng.choice(level_weights)
-            total_amount = round(rng.uniform(0, 6000), 2)
+            lo, hi = level_bands[level_id]
+            total_amount = round(rng.uniform(lo, hi), 2)
             members.append((
                 f"M{i+1:011d}",
                 unique_phone(used_member_phones),
@@ -702,7 +757,23 @@ def main():
                         sid, mid, 1, qty, before, after,
                         2, idx, f"B{po_date.strftime('%Y%m%d')}", emp_id, po_date,
                     ))
-        all_log_rows = inbound_log_rows + log_rows
+        # 退货(4) / 报损(5) 流水：少量原料在营业期内退回或报损
+        waste_log_rows = []
+        for sid in store_ids:
+            for _ in range(40):
+                mid = rng.choice(material_ids)
+                qty = round(rng.uniform(10, 60), 3)
+                before = stock_qty[(sid, mid)]
+                after = max(0.0, round(before - qty, 3))
+                stock_qty[(sid, mid)] = after
+                ctype = rng.choice([4, 5])
+                waste_log_rows.append((
+                    sid, mid, ctype, -qty, before, after,
+                    None, None, f"W{sid:03d}{len(waste_log_rows)+1:04d}",
+                    rng.choice(emp_by_store[sid]),
+                    _random_datetime((2026, 9, 1), (2026, 12, 9)),
+                ))
+        all_log_rows = inbound_log_rows + log_rows + waste_log_rows
         insert_many(
             cursor,
             "INSERT INTO stock_log (store_id, material_id, change_type, change_qty, before_qty, "
@@ -744,6 +815,10 @@ def main():
             actual = cursor.fetchone()[0]
             flag = "OK" if actual == expect else "不一致"
             print(f"  {table:<16} 期望 {expect:<7} 实际 {actual:<7} [{flag}]")
+
+        if args.export_csv:
+            print("\n导出样例 CSV：")
+            export_csv(cursor)
 
     except Exception:
         conn.rollback()

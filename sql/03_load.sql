@@ -19,7 +19,9 @@
 --   解决办法二选一：
 --     ① 把 CSV 放到 SHOW VARIABLES LIKE 'secure_file_priv'; 显示的目录；
 --     ② 改用本文件末尾注释的 LOAD DATA LOCAL INFILE 降级版本（走客户端上传，
---        不受服务端目录限制，但需要 MySQL 客户端允许 LOCAL）。
+--        不受服务端目录限制）。LOCAL 还需同时满足：
+--        服务端 SET GLOBAL local_infile=ON（查看 SHOW VARIABLES LIKE 'local_infile'），
+--        客户端用 mysql --local-infile=1 连接。
 -- =============================================================================
 
 SET NAMES utf8mb4;

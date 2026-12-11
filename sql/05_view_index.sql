@@ -84,6 +84,7 @@ FROM product p
 JOIN product_spec ps ON ps.product_id = p.product_id
 JOIN category c      ON c.category_id = p.category_id
 JOIN order_item oi   ON oi.spec_id = ps.spec_id
+JOIN orders o        ON o.order_id = oi.order_id AND o.status <> 3
 GROUP BY p.product_id, p.product_name, c.category_name;
 
 -- 5. v_member_consume：会员累计消费与下单次数
@@ -136,6 +137,7 @@ FROM category c
 JOIN product p       ON p.category_id = c.category_id
 JOIN product_spec ps ON ps.product_id = p.product_id
 JOIN order_item oi   ON oi.spec_id = ps.spec_id
+JOIN orders o        ON o.order_id = oi.order_id AND o.status <> 3
 GROUP BY c.category_id, c.category_name;
 
 -- =============================================================================

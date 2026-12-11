@@ -41,9 +41,11 @@ SELECT
     SUM(oi.qty)                     AS sold_qty,
     ROUND(SUM(oi.amount), 2)        AS sales_amount
 FROM order_item oi
+JOIN orders o        ON o.order_id = oi.order_id
 JOIN product_spec ps ON ps.spec_id = oi.spec_id
 JOIN product p       ON p.product_id = ps.product_id
 JOIN category c      ON c.category_id = p.category_id
+WHERE o.status <> 3
 GROUP BY p.product_id, p.product_name, c.category_name
 ORDER BY sold_qty DESC
 LIMIT 10;
@@ -58,6 +60,7 @@ SELECT
     m.unit,
     ROUND(SUM(oi.qty * ri.qty), 3)  AS consume_qty
 FROM order_item oi
+JOIN orders o       ON o.order_id = oi.order_id AND o.status <> 3
 JOIN recipe_item ri ON ri.spec_id = oi.spec_id
 JOIN material m     ON m.material_id = ri.material_id
 GROUP BY m.material_id, m.material_name, m.unit
@@ -240,6 +243,7 @@ JOIN product_spec ps ON ps.spec_id = oi.spec_id
 JOIN product p       ON p.product_id = ps.product_id
 JOIN category c      ON c.category_id = p.category_id
 JOIN store s         ON s.store_id = o.store_id
+WHERE o.status <> 3
 GROUP BY s.store_name, c.category_name WITH ROLLUP
 ORDER BY s.store_name, c.category_name;
 
