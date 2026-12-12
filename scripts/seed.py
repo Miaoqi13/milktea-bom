@@ -578,11 +578,11 @@ def main():
             if pcat == "奶茶":
                 add(rng.sample(tea_pool, 1))
                 add(rng.sample(pool["乳制品"], 1))
-                add(rng.sample(pool["小料"], rng.randint(1, 2)))
+                add(rng.sample(pool["小料"], 1))
                 add([sugar_mid])
             elif pcat == "果茶":
                 add(rng.sample(tea_pool, 1))
-                add(rng.sample(pool["水果"], rng.randint(1, 2)))
+                add(rng.sample(pool["水果"], 1))
                 add([sugar_mid])
             elif pcat == "咖啡":
                 add([coffee_mid])
@@ -591,7 +591,7 @@ def main():
                 add(rng.sample(tea_pool, 1))
             else:  # 奶昔
                 add(rng.sample(pool["乳制品"], 1))
-                add(rng.sample(pool["水果"] + pool["小料"], rng.randint(1, 2)))
+                add(rng.sample(pool["水果"] + pool["小料"], 1))
             add(pack_base)
 
             for mid in chosen:
@@ -608,8 +608,8 @@ def main():
         po_item_rows = []
         po_seq = 1
         for sid in store_ids:
-            for _ in range(20):
-                po_date = _random_datetime((2026, 10, 1), (2026, 12, 9))
+            for _ in range(30):
+                po_date = _random_datetime((2026, 9, 1), (2026, 12, 9))
                 supplier_id = rng.choice(supplier_ids)
                 emp_id = rng.choice(emp_by_store[sid])
                 status = 1 if rng.random() < 0.9 else 0
@@ -618,7 +618,7 @@ def main():
                     supplier_id, sid, emp_id, po_date, 0.00, status, None,
                 ))
                 po_id = po_seq
-                item_mats = rng.sample(material_ids, rng.randint(3, 6))
+                item_mats = rng.sample(material_ids, rng.randint(5, 8))
                 total = 0.0
                 for mid in item_mats:
                     qty = round(rng.uniform(50, 500), 3)
