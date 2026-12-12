@@ -194,13 +194,20 @@ ALTER TABLE orders
     ADD INDEX idx_order_store_time (store_id, order_time);
 ALTER TABLE orders DROP INDEX idx_order_store;
 
--- 步骤 4：明细侧补充复合索引（spec_id, order_id），加速按商品汇总销量
--- 若已存在同名索引可跳过；重复执行前先检查 SHOW INDEX FROM order_item。
--- ALTER TABLE order_item
---     ADD INDEX idx_item_spec_order (spec_id, order_id);
+-- 步骤 4：明细侧复合索引（spec_id, order_id），加速按商品汇总销量；已存在则跳过
+SET @idx_exists := (SELECT COUNT(*) FROM information_schema.statistics
+    WHERE table_schema = 'milktea' AND table_name = 'order_item'
+      AND index_name = 'idx_item_spec_order');
+SET @ddl := IF(@idx_exists = 0,
+    'ALTER TABLE order_item ADD INDEX idx_item_spec_order (spec_id, order_id)',
+    'SELECT 1');
+PREPARE stmt FROM @ddl;
+EXECUTE stmt;
+DEALLOCATE PREPARE stmt;
 
 -- 步骤 5：再次确认索引已生效
 SHOW INDEX FROM orders;
+SHOW INDEX FROM order_item;
 
 -- 对比结论（写进报告）：
 --   - 无索引时 orders 按 store_id 过滤走全表扫描（type=ALL，rows 接近全表）；

@@ -353,13 +353,14 @@ def main():
     try:
         # 1. 门店 store -----------------------------------------------------
         stores = []
+        used_store_phones = set()
         for i in range(targets["stores"]):
             stores.append((
                 f"S{i+1:03d}",
                 f"{CITIES[i % len(CITIES)]}{faker.street_name()}店",
                 CITIES[i % len(CITIES)],
                 faker.address().split("\n")[0],
-                unique_phone(set()),
+                unique_phone(used_store_phones),
                 datetime.time(8, 0),
                 datetime.time(22, 0),
                 1,
@@ -373,7 +374,6 @@ def main():
 
         # 2. 员工 employee --------------------------------------------------
         used_phones = set()
-        employees = []
         positions = ["店长", "副店长", "店员", "店员", "兼职"]
         emp_rows = []
         for sid in store_ids:
@@ -500,9 +500,12 @@ def main():
         mcat_id_by_name = {name: idx + 1 for idx, name in enumerate(mcat_names)}
 
         # 9. 供应商 supplier -------------------------------------------------
-        supplier_rows = [(name, faker.name(), unique_phone(set()),
-                          faker.address().split("\n")[0], 1)
-                         for name in SUPPLIER_NAMES]
+        used_supplier_phones = set()
+        supplier_rows = [
+            (name, faker.name(), unique_phone(used_supplier_phones),
+             faker.address().split("\n")[0], 1)
+            for name in SUPPLIER_NAMES
+        ]
         insert_many(
             cursor,
             "INSERT INTO supplier (supplier_name, contact_person, phone, address, status) "
@@ -546,6 +549,9 @@ def main():
         sugar_mid = next((m for m in material_ids if material_name[m] == "果糖"), None)
         tea_pool = [m for m in pool["茶底"] if m != coffee_mid]
         pack_base = [m for m in pool["包材"] if material_name[m] in ("纸杯", "杯盖", "吸管")]
+        # 奶基底优先用鲜奶/燕麦奶/椰奶/豆奶，排除酸奶、炼乳、奶盖、奶油顶等不搭的料
+        dairy_milk = [m for m in pool["乳制品"] if material_name[m] in
+                      ("全脂牛奶", "奶茶伴侣粉", "椰浆", "燕麦奶", "豆奶", "椰奶", "奶基底")]
 
         def _recipe_qty(mid):
             cat = material_cat[mid]
@@ -577,7 +583,7 @@ def main():
 
             if pcat == "奶茶":
                 add(rng.sample(tea_pool, 1))
-                add(rng.sample(pool["乳制品"], 1))
+                add(rng.sample(dairy_milk, 1))
                 add(rng.sample(pool["小料"], 1))
                 add([sugar_mid])
             elif pcat == "果茶":
@@ -586,11 +592,11 @@ def main():
                 add([sugar_mid])
             elif pcat == "咖啡":
                 add([coffee_mid])
-                add(rng.sample(pool["乳制品"], 1))
+                add(rng.sample(dairy_milk, 1))
             elif pcat == "纯茶":
                 add(rng.sample(tea_pool, 1))
             else:  # 奶昔
-                add(rng.sample(pool["乳制品"], 1))
+                add(rng.sample(dairy_milk, 1))
                 add(rng.sample(pool["水果"] + pool["小料"], 1))
             add(pack_base)
 
@@ -706,27 +712,29 @@ def main():
                     order_seq, spec_id, qty, unit_price,
                     rng.choice(SWEETNESS), rng.choice(ICE), None,
                 ))
-                # 该规格配方的第一种原料作为本次扣减留痕（基线数据，
-                # 新订单的逐原料扣减由 C 的触发器完成）
-                recipe = recipe_by_spec[spec_id]
-                if recipe:
-                    mid, recipe_qty = recipe[0]
-                    deduction = round(recipe_qty * qty, 3)
-                    before = stock_qty[(sid, mid)]
-                    after = max(0.0, round(before - deduction, 3))
-                    stock_qty[(sid, mid)] = after
-                    log_rows.append((
-                        sid, mid, 2, -deduction, before, after,
-                        1, order_seq, None, emp_id, order_time,
-                    ))
+                # 取消订单不扣减库存；成交订单才记配方第一种原料的扣减留痕
+                # （基线数据，新订单的逐原料扣减由 C 的触发器完成）
+                if status != 3:
+                    recipe = recipe_by_spec[spec_id]
+                    if recipe:
+                        mid, recipe_qty = recipe[0]
+                        deduction = round(recipe_qty * qty, 3)
+                        before = stock_qty[(sid, mid)]
+                        after = max(0.0, round(before - deduction, 3))
+                        stock_qty[(sid, mid)] = after
+                        log_rows.append((
+                            sid, mid, 2, -deduction, before, after,
+                            1, order_seq, None, emp_id, order_time,
+                        ))
 
-            # 日结汇总
-            day = order_time.date()
-            key = (sid, day)
-            agg = order_daily.setdefault(key, {"count": 0, "cups": 0, "revenue": 0.0})
-            agg["count"] += 1
-            agg["cups"] += total_qty
-            agg["revenue"] += total_amount
+            # 日结汇总只统计成交订单，取消单不计入销量与营收
+            if status != 3:
+                day = order_time.date()
+                key = (sid, day)
+                agg = order_daily.setdefault(key, {"count": 0, "cups": 0, "revenue": 0.0})
+                agg["count"] += 1
+                agg["cups"] += total_qty
+                agg["revenue"] += total_amount
 
             order_seq += 1
 
