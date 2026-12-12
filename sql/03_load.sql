@@ -6,6 +6,9 @@
 -- 1. CSV 统一放在 data/sample/ 目录，第一行为表头（IGNORE 1 LINES 跳过）。
 -- 2. 字段分隔符 ','，字符串用双引号包裹，换行 '\n'。
 -- 3. 用 REPLACE 导入：重复主键时覆盖旧行，重复导入不报错。
+--    注意：REPLACE 适用于空表/基线初始化导入；在已有数据的库上重复导入
+--    父表（如 category、supplier）时，若子表已引用该行，可能报 ERROR 1451
+--    外键约束失败，这是 RESTRICT 约束的预期行为，不是文件解析错误。
 -- 4. 生成列（purchase_item.amount / order_item.amount / daily_settle.gross_profit）
 --    由数据库自己计算，CSV 里不要出现这些列，否则报 ERROR 3105。
 --
