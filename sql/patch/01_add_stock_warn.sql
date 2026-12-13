@@ -17,7 +17,8 @@ CREATE TABLE `stock_warn` (
   `gap_qty` DECIMAL(12,3) NOT NULL DEFAULT 0.000 COMMENT '缺口数量 = 安全库存 - 当前库存',
   `status` TINYINT NOT NULL DEFAULT 0 COMMENT '状态：0=未处理，1=已恢复',
   `first_warn_at` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '首次预警时间',
-  `last_warn_at` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '最近一次预警时间',
+  -- last_warn_at 不加 ON UPDATE：恢复预警时只写 resolved_at，避免把“最近预警时间”改成恢复时间
+  `last_warn_at` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '最近一次预警时间',
   `resolved_at` DATETIME NULL COMMENT '恢复时间，status 置 1 时写入',
   PRIMARY KEY (`store_id`, `material_id`),
   KEY `idx_warn_material` (`material_id`),
