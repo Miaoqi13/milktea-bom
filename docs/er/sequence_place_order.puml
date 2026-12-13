@@ -1,0 +1,76 @@
+@startuml
+skinparam backgroundColor #FFFFFF
+skinparam shadowing false
+skinparam defaultFontName "Microsoft YaHei"
+skinparam defaultFontSize 13
+skinparam ParticipantPadding 8
+skinparam BoxPadding 6
+skinparam sequenceMessageAlign center
+skinparam responseMessageBelowArrow true
+skinparam maxMessageSize 150
+
+actor "收银端\n(Flask/D)" as Client
+participant "sp_place_order" as Proc
+database "orders /\norder_item" as Orders
+participant "trg_orderitem_\ncheck_stock" as Check
+participant "trg_orderitem_\ndeduct" as Deduct
+database "store_stock" as Stock
+database "stock_log" as Log
+participant "trg_stock_warn" as Warn
+
+Client -> Proc: CALL sp_place_order(store=1, member=1,\nJSON: 杨枝甘露中杯 × 1)
+activate Proc
+
+Proc -> Proc: 校验门店、员工、会员、订单类型、支付方式
+Proc -> Proc: 校验 JSON、规格上架、配方存在
+Proc -> Stock: 按 8 种原料汇总预检
+activate Stock
+
+alt 任一原料不足
+  Proc --> Client: p_code=2001，ROLLBACK
+else 库存足够
+  Proc -> Orders: INSERT orders(status=1)
+  Proc -> Orders: INSERT order_item(杨枝甘露中杯, qty=1)
+  activate Orders
+
+  Orders -> Check: BEFORE INSERT
+  activate Check
+  Check -> Check: 读 recipe_item 的 8 条 BOM
+  Check -> Stock: 逐项核对 8 种原料
+
+  alt 任一原料不足
+    Check --> Orders: SIGNAL 45000
+    Orders --> Proc: 异常，事务回滚
+    Proc --> Client: p_code=2001
+  else 库存足够
+    Check --> Orders: 允许插入
+    deactivate Check
+
+    Orders -> Deduct: AFTER INSERT
+    activate Deduct
+    loop 8 种原料（逐条配方）
+      Deduct -> Stock: UPDATE qty = qty - 单杯用量
+      Deduct -> Log: INSERT stock_log(change_type=2, 负数)
+      Stock -> Warn: AFTER UPDATE
+      activate Warn
+      Warn -> Warn: upsert 预警 / 恢复
+      deactivate Warn
+    end
+    deactivate Deduct
+
+    Proc -> Orders: UPDATE orders\nSUM(amount)、total_qty、discount_amount
+    Proc -> Proc: 会员累计消费 += total_amount
+    Proc --> Client: COMMIT；p_code=0，p_order_id
+  end
+
+  deactivate Orders
+end
+deactivate Stock
+deactivate Proc
+
+note right of Check
+  8 种原料示例（均取自 material 表）：
+  芒果果粒、西米、椰浆、淡奶油、
+  椰奶、果糖、炼乳、全脂牛奶
+end note
+@enduml
