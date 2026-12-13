@@ -24,9 +24,40 @@ milktea-bom/
 ├── scripts/        数据生成与备份恢复脚本
 ├── app/            后端应用与前端页面
 ├── docs/           数据字典、接口契约、ER 图
-└── data/sample/    样例数据
+├── data/sample/    样例数据
+└── requirements.txt Python 依赖
 ```
 
 **样例数据**
 
 `data/sample/` 是给 `sql/03_load.sql` 做 LOAD DATA 演示的轻量样例：订单、订单明细、日结按前 300 张订单一致导出（300 单 / 929 条明细 / 230 行日结），导入后可直接对账；`stock_log`、`store_stock` 等其余表是独立演示数据，不与这 300 单逐笔对账。需要完整经营数据时，用 `python scripts/seed.py` 重新造数。
+
+**环境依赖**
+
+Python 3.10+，在仓库根目录执行：
+
+```bash
+python -m pip install -r requirements.txt
+```
+
+需要 `pymysql`、`cryptography`（MySQL 8 默认认证方式）和 `faker`（造数脚本使用）。
+
+**全量与样例规模**
+
+`python scripts/seed.py` 默认按全量目标生成：5000 会员、80000 订单；`python scripts/seed.py --sample` 生成小样本：1000 会员、10000 订单。当前样例 CSV 固定为前 300 单（300 单 / 929 条明细 / 230 行日结），适合课堂演示和快速对账。
+
+**初始化顺序**
+
+```bash
+mysql -u root -p < sql/00_init.sql
+mysql -u root -p milktea < sql/01_schema.sql
+mysql -u root -p milktea < sql/patch/01_add_stock_warn.sql
+python scripts/seed.py --sample          # 或 python scripts/seed.py 走全量
+mysql -u root -p milktea < sql/06_proc_function.sql
+mysql -u root -p milktea < sql/07_trigger.sql
+mysql -u root -p milktea < sql/08_event.sql
+```
+
+如果改用样例 CSV，在 `seed.py` 之后执行 `sql/03_load.sql`；`07_trigger.sql` 必须放在所有历史订单和明细灌入之后，否则 seed 的直接 INSERT 会被库存检查和扣料触发器拦截。事件还需要 `SET GLOBAL event_scheduler = ON;`。
+
+`sql/run_all.sql` 由 D 维护；在 D 把 06/07/08 接入一键脚本时，必须保持“先灌数、后建触发器”的顺序。
