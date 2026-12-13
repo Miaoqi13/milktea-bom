@@ -40,7 +40,7 @@ Python 3.10+，在仓库根目录执行：
 python -m pip install -r requirements.txt
 ```
 
-需要 `pymysql`、`cryptography`（MySQL 8 默认认证方式）和 `faker`（造数脚本使用）。
+需要 `pymysql`、`cryptography`（MySQL 8 默认认证方式）和 `faker`（造数脚本使用）。数据库要求 MySQL 8.0.19+；C 侧的 `INSERT ... AS incoming` upsert 语法从 8.0.19 开始支持。
 
 **全量与样例规模**
 
@@ -53,11 +53,12 @@ mysql -u root -p < sql/00_init.sql
 mysql -u root -p milktea < sql/01_schema.sql
 mysql -u root -p milktea < sql/patch/01_add_stock_warn.sql
 python scripts/seed.py --sample          # 或 python scripts/seed.py 走全量
+mysql -u root -p milktea < sql/05_view_index.sql
 mysql -u root -p milktea < sql/06_proc_function.sql
 mysql -u root -p milktea < sql/07_trigger.sql
 mysql -u root -p milktea < sql/08_event.sql
 ```
 
-如果改用样例 CSV，在 `seed.py` 之后执行 `sql/03_load.sql`；`07_trigger.sql` 必须放在所有历史订单和明细灌入之后，否则 seed 的直接 INSERT 会被库存检查和扣料触发器拦截。事件还需要 `SET GLOBAL event_scheduler = ON;`。
+如果改用样例 CSV，按 `01 → patch → 02_seed.sql → 03_load.sql → 05 → 06 → 07 → 08` 执行；不要再先跑 `seed.py`，否则订单会重复。`07_trigger.sql` 必须放在所有历史订单和明细灌入之后，否则 seed / CSV 的直接 INSERT 会被库存检查和扣料触发器拦截。事件还需要 `SET GLOBAL event_scheduler = ON;`。
 
 `sql/run_all.sql` 由 D 维护；在 D 把 06/07/08 接入一键脚本时，必须保持“先灌数、后建触发器”的顺序。
