@@ -731,10 +731,13 @@ def main():
             if status != 3:
                 day = order_time.date()
                 key = (sid, day)
-                agg = order_daily.setdefault(key, {"count": 0, "cups": 0, "revenue": 0.0})
+                agg = order_daily.setdefault(key, {"count": 0, "cups": 0, "revenue": 0.0, "cost": 0.0})
                 agg["count"] += 1
                 agg["cups"] += total_qty
                 agg["revenue"] += total_amount
+                for spec_id, qty, _ in order_items:
+                    for mid, recipe_qty in recipe_by_spec[spec_id]:
+                        agg["cost"] += recipe_qty * qty * material_price[mid]
 
             order_seq += 1
 
@@ -793,7 +796,7 @@ def main():
         settle_rows = []
         for (sid, day), agg in order_daily.items():
             revenue = round(agg["revenue"], 2)
-            material_cost = round(revenue * 0.35, 2)  # 原料成本约占营业额 35%
+            material_cost = round(agg["cost"], 2)
             settle_rows.append((sid, day, agg["count"], agg["cups"], revenue, material_cost))
         insert_many(
             cursor,
