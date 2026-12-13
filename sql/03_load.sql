@@ -12,6 +12,11 @@
 -- 4. 生成列（purchase_item.amount / order_item.amount / daily_settle.gross_profit）
 --    由数据库自己计算，CSV 里不要出现这些列，否则报 ERROR 3105。
 --
+-- 样例口径：
+--   orders / order_item / daily_settle 按前 300 张订单一致导出，三者可对账；
+--   stock_log / store_stock 等其余表是独立演示数据，不与这 300 单逐笔对账。
+--   需要完整经营数据时，用 scripts/seed.py 重新造数。
+--
 -- 路径说明：
 --   LOAD DATA INFILE 要求绝对路径。执行前把下面每条语句里的
 --   'D:/Users/HP/Downloads/milktea-bom/data/sample/' 批量替换成本机

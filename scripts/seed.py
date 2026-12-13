@@ -273,6 +273,9 @@ def insert_many(cursor, sql, rows, label):
 
 # 导出 CSV 时各表列顺序（与 03_load.sql 一一对应）；
 # 第三项为抽样行数上限，None 表示整表导出。
+# orders / order_item / daily_settle 不使用行数上限，统一按前 SAMPLE_ORDER_LIMIT 单导出，
+# 保证样例库中订单、明细、日结三者口径一致；见 export_csv。
+SAMPLE_ORDER_LIMIT = 300
 CSV_TABLES = [
     ("member_level", ["level_id", "level_name", "discount", "upgrade_amount", "remark"], None),
     ("category", ["category_name", "sort_no", "status"], None),
@@ -292,8 +295,8 @@ CSV_TABLES = [
     ("purchase_item", ["po_id", "material_id", "qty", "unit_price"], None),
     ("store_stock", ["store_id", "material_id", "qty", "safety_qty"], None),
     ("orders", ["order_no", "store_id", "member_id", "emp_id", "order_time", "order_type",
-                "total_qty", "total_amount", "discount_amount", "pay_method", "status", "remark"], 1000),
-    ("order_item", ["order_id", "spec_id", "qty", "unit_price", "sweetness", "ice", "remark"], 1000),
+                "total_qty", "total_amount", "discount_amount", "pay_method", "status", "remark"], None),
+    ("order_item", ["order_id", "spec_id", "qty", "unit_price", "sweetness", "ice", "remark"], None),
     ("stock_log", ["store_id", "material_id", "change_type", "change_qty", "before_qty",
                    "after_qty", "ref_type", "ref_id", "batch_no", "emp_id", "log_time"], 1000),
     ("daily_settle", ["store_id", "settle_date", "order_count", "cup_count", "revenue", "material_cost"], None),
@@ -301,13 +304,52 @@ CSV_TABLES = [
 
 
 def export_csv(cursor):
-    """把当前库按 03_load.sql 的列顺序导出到 data/sample/，供 LOAD DATA 演示。"""
+    """把当前库按 03_load.sql 的列顺序导出到 data/sample/，供 LOAD DATA 演示。
+
+    样例只导出前 SAMPLE_ORDER_LIMIT 张订单及其全部明细，并按同一批订单重算日结，
+    避免出现“订单 1000 行、明细 1000 行、日结全量”三者对不上的情况。
+    """
     base = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "data", "sample")
     os.makedirs(base, exist_ok=True)
     for table, cols, cap in CSV_TABLES:
-        sql = f"SELECT {', '.join(f'`{c}`' for c in cols)} FROM `{table}`"
-        if cap:
-            sql += f" LIMIT {cap}"
+        col_sql = ", ".join(f"`{c}`" for c in cols)
+        if table == "orders":
+            sql = (f"SELECT {col_sql} FROM `orders` "
+                   f"WHERE `order_id` <= {SAMPLE_ORDER_LIMIT} ORDER BY `order_id`")
+        elif table == "order_item":
+            sql = (f"SELECT {col_sql} FROM `order_item` "
+                   f"WHERE `order_id` <= {SAMPLE_ORDER_LIMIT} ORDER BY `order_id`, `item_id`")
+        elif table == "daily_settle":
+            sql = f"""
+                SELECT s.store_id, s.settle_date, s.order_count, s.cup_count, s.revenue,
+                       ROUND(c.material_cost, 2) AS material_cost
+                  FROM (
+                        SELECT o.store_id, DATE(o.order_time) AS settle_date,
+                               COUNT(*) AS order_count,
+                               SUM(o.total_qty) AS cup_count,
+                               ROUND(SUM(o.total_amount), 2) AS revenue
+                          FROM orders o
+                         WHERE o.order_id <= {SAMPLE_ORDER_LIMIT}
+                           AND o.status <> 3
+                         GROUP BY o.store_id, DATE(o.order_time)
+                       ) s
+                  JOIN (
+                        SELECT o.store_id, DATE(o.order_time) AS settle_date,
+                               SUM(oi.qty * ri.qty * m.unit_price) AS material_cost
+                          FROM orders o
+                          JOIN order_item oi ON oi.order_id = o.order_id
+                          JOIN recipe_item ri ON ri.spec_id = oi.spec_id
+                          JOIN material m ON m.material_id = ri.material_id
+                         WHERE o.order_id <= {SAMPLE_ORDER_LIMIT}
+                           AND o.status <> 3
+                         GROUP BY o.store_id, DATE(o.order_time)
+                       ) c ON c.store_id = s.store_id AND c.settle_date = s.settle_date
+                 ORDER BY s.store_id, s.settle_date
+            """
+        else:
+            sql = f"SELECT {col_sql} FROM `{table}`"
+            if cap:
+                sql += f" LIMIT {cap}"
         cursor.execute(sql)
         rows = cursor.fetchall()
         path = os.path.join(base, f"{table}.csv")
@@ -714,6 +756,8 @@ def main():
                 ))
                 # 取消订单不扣减库存；成交订单才记配方第一种原料的扣减留痕
                 # （基线数据，新订单的逐原料扣减由 C 的触发器完成）
+                # 触发器测试请用 sp_place_order 新建订单，不要取消 seed 订单：
+                # seed 只扣了 recipe[0]，取消历史订单会凭空回补库存。
                 if status != 3:
                     recipe = recipe_by_spec[spec_id]
                     if recipe:

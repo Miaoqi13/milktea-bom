@@ -26,3 +26,7 @@ milktea-bom/
 ├── docs/           数据字典、接口契约、ER 图
 └── data/sample/    样例数据
 ```
+
+**样例数据**
+
+`data/sample/` 是给 `sql/03_load.sql` 做 LOAD DATA 演示的轻量样例：订单、订单明细、日结按前 300 张订单一致导出（300 单 / 929 条明细 / 230 行日结），导入后可直接对账；`stock_log`、`store_stock` 等其余表是独立演示数据，不与这 300 单逐笔对账。需要完整经营数据时，用 `python scripts/seed.py` 重新造数。
