@@ -75,4 +75,22 @@ mysql -u root -p milktea < sql/08_event.sql
 
 如果改用样例 CSV，按 `01 → patch → 02_seed.sql → 03_load.sql → 05 → 06 → 07 → 08` 执行；不要再先跑 `seed.py`，否则订单会重复。`07_trigger.sql` 必须放在所有历史订单和明细灌入之后，否则 seed / CSV 的直接 INSERT 会被库存检查和扣料触发器拦截。事件还需要 `SET GLOBAL event_scheduler = ON;`。
 
-`sql/run_all.sql` 由 D 维护；在 D 把 06/07/08 接入一键脚本时，必须保持“先灌数、后建触发器”的顺序。
+**一键初始化（推荐：D 维护）**
+
+```bash
+# 空库一键建好全部对象 + 灌数据，顺序已固定为「清理 → 建表 → 灌数 → 建触发器/事件」
+mysql -h 127.0.0.1 --protocol=TCP -u mtapp -p < sql/run_all.sql [-- 可选 --sample]
+```
+
+`sql/run_all.sql` 会先 DROP 旧的函数/过程/触发器/事件/视图，所以可以在已有库上反复执行；`06/07/08` 只 CREATE 不 DROP，单独重复执行会报 1304，交给 run_all 处理。灌数环节完成之后才创建触发器，保持“先灌数、后建触发器”的顺序。
+
+**应用启动**
+
+```bash
+export MILKTEA_DB_HOST=127.0.0.1 MILKTEA_DB_PORT=3306 \
+       MILKTEA_DB_USER=mtapp MILKTEA_DB_PASSWORD='你的密码' \
+       MILKTEA_DB_NAME=milktea
+python3 app/app.py                      # 默认 5000 端口，可用 APP_PORT 覆盖
+```
+
+打开 <http://127.0.0.1:5000> 即为收银台；`/stock` 库存看板、`/dashboard` 经营看板、`/orders` 订单列表。接口清单、页面说明与验收自检见 `app/README.md`。
