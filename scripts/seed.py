@@ -284,7 +284,7 @@ CSV_TABLES = [
     ("store", ["store_code", "store_name", "city", "address", "phone", "open_time", "close_time", "status"], None),
     ("employee", ["emp_no", "store_id", "emp_name", "gender", "phone", "position", "hire_date", "status"], None),
     ("member", ["member_no", "phone", "nickname", "gender", "birthday", "level_id",
-                "total_amount", "points", "register_time", "status"], 1000),
+                "total_amount", "points", "register_time", "status"], None),
     ("product", ["product_code", "product_name", "category_id", "description", "base_price", "is_on_sale"], None),
     ("product_spec", ["product_id", "spec_name", "size_ml", "price", "status"], None),
     ("material", ["material_code", "material_name", "mcat_id", "supplier_id", "unit",
