@@ -1,0 +1,67 @@
+{% extends "base.html" %}
+{% block title %}库存看板{% endblock %}
+
+{% block content %}
+<section class="panel toolbar">
+  <div class="field">
+    <label>门店</label>
+    <select id="storeSelect"></select>
+  </div>
+  <div class="field" style="min-width:320px;">
+    <label>预警概况（来自 v_store_stock_warn / stock_warn）</label>
+    <div id="stockSummary" class="muted">加载中…</div>
+  </div>
+</section>
+
+<div class="cols">
+  <section class="panel">
+    <div class="section-title">
+      <h2>原料库存与预警</h2>
+      <span class="muted">低于安全库存的行标红</span>
+    </div>
+    <div style="max-height:66vh;overflow:auto;">
+      <table>
+        <thead>
+          <tr>
+            <th>原料</th>
+            <th class="num">当前库存</th>
+            <th class="num">安全库存</th>
+            <th class="num">缺口</th>
+            <th>库存状态</th>
+            <th>预警状态</th>
+            <th>最近预警时间</th>
+          </tr>
+        </thead>
+        <tbody id="stockBody"><tr><td colspan="7" class="muted">加载中…</td></tr></tbody>
+      </table>
+    </div>
+  </section>
+
+  <section class="panel">
+    <div class="section-title">
+      <h2>补货建议</h2>
+      <span class="muted">CALL sp_restock_suggest()</span>
+    </div>
+    <p class="muted" style="margin-top:0;">
+      只显示 <b>suggest_qty &gt; 0</b> 的原料：建议量 = 安全库存 − 当前库存 + 近 7 日日均消耗 × 3。
+      取消订单的回补流水（change_type=4）不计入日均，这是当前口径。
+    </p>
+    <table>
+      <thead>
+        <tr>
+          <th>原料</th>
+          <th class="num">当前</th>
+          <th class="num">安全库存</th>
+          <th class="num">日均消耗</th>
+          <th class="num">建议补货</th>
+        </tr>
+      </thead>
+      <tbody id="restockBody"><tr><td colspan="5" class="muted">加载中…</td></tr></tbody>
+    </table>
+  </section>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script src="{{ url_for('static', filename='js/stock.js') }}"></script>
+{% endblock %}

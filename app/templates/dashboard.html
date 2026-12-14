@@ -1,0 +1,64 @@
+{% extends "base.html" %}
+{% block title %}经营看板{% endblock %}
+
+{% block content %}
+<section class="panel toolbar">
+  <div class="field">
+    <label>门店</label>
+    <select id="storeSelect"></select>
+  </div>
+  <div class="field">
+    <label>营业日（来自 daily_settle）</label>
+    <select id="dateSelect"></select>
+  </div>
+  <div class="field" style="min-width:300px;">
+    <label>口径说明</label>
+    <div class="muted">指标全部读取视图 v_daily_sales / v_hot_product / v_product_cost</div>
+  </div>
+</section>
+
+<div class="kpi-grid" id="kpiGrid">
+  <div class="kpi"><div class="label">营业额</div><div class="value">—</div></div>
+</div>
+
+<div class="cols" style="margin-top:16px;">
+  <section class="panel">
+    <div class="section-title">
+      <h2>近 7 个营业日营业额</h2>
+      <span class="muted">v_daily_sales</span>
+    </div>
+    <div class="bars" id="trend"></div>
+  </section>
+
+  <section class="panel">
+    <div class="section-title">
+      <h2>热销单品 TOP5</h2>
+      <span class="muted">v_hot_product（全品牌口径）</span>
+    </div>
+    <ol class="rank" id="hot"></ol>
+  </section>
+</div>
+
+<section class="panel">
+  <div class="section-title">
+    <h2>单品成本与毛利（中杯口径）</h2>
+    <span class="muted">v_product_cost</span>
+  </div>
+  <table>
+    <thead>
+      <tr>
+        <th>单品</th>
+        <th>规格</th>
+        <th class="num">售价</th>
+        <th class="num">原料成本</th>
+        <th class="num">毛利率</th>
+      </tr>
+    </thead>
+    <tbody id="costBody"><tr><td colspan="5" class="muted">加载中…</td></tr></tbody>
+  </table>
+</section>
+{% endblock %}
+
+{% block scripts %}
+<script src="{{ url_for('static', filename='js/dashboard.js') }}"></script>
+{% endblock %}

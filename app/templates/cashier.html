@@ -1,0 +1,74 @@
+{% extends "base.html" %}
+{% block title %}收银台{% endblock %}
+
+{% block content %}
+<section class="panel toolbar">
+  <div class="field">
+    <label>门店</label>
+    <select id="storeSelect"></select>
+  </div>
+  <div class="field">
+    <label>收银员工</label>
+    <select id="empSelect"></select>
+  </div>
+  <div class="field">
+    <label>会员（手机号 / 卡号）</label>
+    <div style="display:flex;gap:6px;">
+      <input type="text" id="memberInput" placeholder="散客可留空" autocomplete="off">
+      <button class="ghost" id="memberBtn">查询</button>
+      <button class="ghost" id="memberClear" title="清空会员">散客</button>
+    </div>
+  </div>
+  <div class="field">
+    <label>订单类型</label>
+    <select id="orderType">
+      <option value="1">堂食</option>
+      <option value="2">外带</option>
+      <option value="3">外卖</option>
+    </select>
+  </div>
+  <div class="field">
+    <label>支付方式</label>
+    <select id="payMethod">
+      <option value="1">微信</option>
+      <option value="2">支付宝</option>
+      <option value="3">现金</option>
+      <option value="4">会员余额</option>
+    </select>
+  </div>
+  <div class="field" style="min-width:220px;">
+    <label>会员状态</label>
+    <div id="memberInfo" class="muted">当前为散客，不享受会员折扣</div>
+  </div>
+</section>
+
+<section class="cashier">
+  <div class="panel">
+    <div class="section-title">
+      <h2>菜单</h2>
+      <span class="muted" id="menuHint">价格随规格变化；可做杯数按中杯 BOM 估算</span>
+    </div>
+    <div id="menu" class="menu"><div class="muted">加载中…</div></div>
+  </div>
+
+  <aside class="panel cart">
+    <div class="section-title">
+      <h2>购物车 <span class="muted" id="cartSummary"></span></h2>
+      <button class="ghost small" id="clearCart">清空</button>
+    </div>
+    <div id="cartList" class="cart-list"><div class="cart-empty">还没有选择饮品</div></div>
+    <div class="cart-foot">
+      <div class="cart-total">
+        <span class="muted">应收合计</span>
+        <b>¥<span id="cartTotal">0.00</span></b>
+      </div>
+      <button id="placeOrder">提交下单</button>
+      <div id="orderResult"></div>
+    </div>
+  </aside>
+</section>
+{% endblock %}
+
+{% block scripts %}
+<script src="{{ url_for('static', filename='js/cashier.js') }}"></script>
+{% endblock %}
