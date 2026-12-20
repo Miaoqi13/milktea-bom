@@ -8,7 +8,7 @@
 --     00_init → 01_schema → patch/01_add_stock_warn → 02_seed（基础主数据）
 --     → 05_view_index → 06_proc_function
 --     → 【数据步骤】样例 CSV 灌入（必须在这里，见下方说明）
---     → 07_trigger → 08_event
+--     → 07_trigger → 08_event → 09_security（三个演示账号，必须有 CREATE USER 权限）
 --
 -- 为什么 07 必须在数据之后：
 --     seed.py 和 03_load.sql 都是直接 INSERT 历史订单，不走 sp_place_order。
@@ -236,6 +236,11 @@ DROP PROCEDURE sp_run_all_guard;
 SOURCE sql/07_trigger.sql;
 SOURCE sql/08_event.sql;
 
+-- 三个演示账号（mt_readonly / mt_cashier / mt_manager）：CREATE USER + GRANT，
+-- 必须用有 CREATE USER 权限的账号（root）跑；脚本自己会先 DROP USER IF EXISTS，
+-- 可反复执行。只用 mtapp 跑本文件时会在这一步报 1044，属于预期，不影响前面所有对象。
+SOURCE sql/09_security.sql;
+
 -- 事件调度器需要全局开关，普通账号无权限时由 DBA 执行一次：
 --   SET GLOBAL event_scheduler = ON;
 SELECT @@global.event_scheduler AS event_scheduler;
@@ -265,3 +270,8 @@ SELECT 'orders'      AS table_name, COUNT(*) AS cnt FROM orders
 UNION ALL SELECT 'order_item',   COUNT(*) FROM order_item
 UNION ALL SELECT 'stock_log',    COUNT(*) FROM stock_log
 UNION ALL SELECT 'daily_settle', COUNT(*) FROM daily_settle;
+
+-- 09_security 的产物：三个演示账号应各 1 行（共 3）
+SELECT COUNT(*) AS security_account_count
+  FROM mysql.user
+ WHERE user IN ('mt_readonly', 'mt_cashier', 'mt_manager');
