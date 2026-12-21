@@ -26,7 +26,14 @@ import traceback
 from datetime import date, datetime, timedelta
 from decimal import Decimal
 
-from flask import Flask, jsonify, render_template, request
+# 兼容性：部分 Windows 机器上 Python 版本与 markupsafe 的 C 加速模块对不上，
+# 渲染页面时会在模板转义处抛出
+#   “<built-in function _escape_inner> returned NULL without setting an exception”
+# 结果页面只剩一行 JSON（code 9001）。这里强制走纯 Python 实现，绕开该模块。
+# 必须在 import flask（内部会 import jinja2 -> markupsafe）之前生效。
+os.environ.setdefault("MARKUPSAFE_PURE_PYTHON", "1")
+
+from flask import Flask, jsonify, render_template, request  # noqa: E402
 from werkzeug.exceptions import HTTPException
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
