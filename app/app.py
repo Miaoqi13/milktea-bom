@@ -26,12 +26,19 @@ import traceback
 from datetime import date, datetime, timedelta
 from decimal import Decimal
 
-# 兼容性：部分 Windows 机器上 Python 版本与 markupsafe 的 C 加速模块对不上，
-# 渲染页面时会在模板转义处抛出
+# 兼容性修复：部分 Windows 机器上 Python 与 markupsafe 自带的 C 加速模块（_speedups）
+# 对不上，渲染页面时会在模板转义处抛出
 #   “<built-in function _escape_inner> returned NULL without setting an exception”
-# 结果页面只剩一行 JSON（code 9001）。这里强制走纯 Python 实现，绕开该模块。
-# 必须在 import flask（内部会 import jinja2 -> markupsafe）之前生效。
-os.environ.setdefault("MARKUPSAFE_PURE_PYTHON", "1")
+# 结果页面只剩一行 JSON（code 9001）。这里把转义内核换成纯 Python 实现，绕开该二进制模块。
+# 必须在 import flask（内部 import jinja2 -> markupsafe）之前执行。
+import markupsafe as _markupsafe
+
+try:
+    from markupsafe._native import _escape_inner as _pure_escape_inner
+
+    _markupsafe._escape_inner = _pure_escape_inner
+except Exception:  # pragma: no cover - 拿不到纯 Python 实现时保持原样
+    pass
 
 from flask import Flask, jsonify, render_template, request  # noqa: E402
 from werkzeug.exceptions import HTTPException
