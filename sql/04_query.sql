@@ -58,7 +58,7 @@ SELECT
     m.material_id,
     m.material_name,
     m.unit,
-    ROUND(SUM(oi.qty * ri.qty), 3)  AS consume_qty
+    SUM(oi.qty * ri.qty)            AS consume_qty
 FROM order_item oi
 JOIN orders o       ON o.order_id = oi.order_id AND o.status <> 3
 JOIN recipe_item ri ON ri.spec_id = oi.spec_id
@@ -137,7 +137,7 @@ SELECT
     m.material_id,
     m.material_name,
     ss.qty                                              AS stock_qty,
-    ROUND(COALESCE(-SUM(CASE WHEN l.change_type = 2 THEN l.change_qty END), 0), 3) AS consume_30d,
+    COALESCE(-SUM(CASE WHEN l.change_type = 2 THEN l.change_qty END), 0)        AS consume_30d,
     ROUND(
       ss.qty / NULLIF(
         COALESCE(-SUM(CASE WHEN l.change_type = 2 THEN l.change_qty END), 0) / 30, 0
@@ -166,7 +166,7 @@ SELECT
     m.unit,
     ss.qty,
     ss.safety_qty,
-    ROUND(ss.safety_qty - ss.qty, 3) AS gap_qty
+    CAST(ss.safety_qty AS SIGNED) - CAST(ss.qty AS SIGNED) AS gap_qty
 FROM store_stock ss
 JOIN store s    ON s.store_id = ss.store_id
 JOIN material m ON m.material_id = ss.material_id

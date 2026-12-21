@@ -599,16 +599,16 @@ def main():
             cat = material_cat[mid]
             unit = material_unit[mid]
             if cat == "包材":
-                return 1.0
+                return 1
             if material_name[mid] == "果糖":
-                return round(rng.uniform(15, 35), 3)
+                return rng.randint(15, 35)
             if cat == "茶底":  # 茶汤 / 咖啡液
-                return round(rng.uniform(150, 280), 3)
+                return rng.randint(150, 280)
             if cat == "乳制品":
-                return round(rng.uniform(40, 100), 3) if unit == "ml" else round(rng.uniform(20, 50), 3)
+                return rng.randint(40, 100) if unit == "ml" else rng.randint(20, 50)
             if cat == "水果":
-                return round(rng.uniform(30, 60), 3) if unit == "ml" else round(rng.uniform(30, 80), 3)
-            return round(rng.uniform(25, 80), 3)  # 小料
+                return rng.randint(30, 60) if unit == "ml" else rng.randint(30, 80)
+            return rng.randint(25, 80)  # 小料
 
         # 11. 配方明细 recipe_item -------------------------------------------
         recipe_by_spec = {sid: [] for sid in spec_ids}
@@ -669,7 +669,7 @@ def main():
                 item_mats = rng.sample(material_ids, rng.randint(5, 8))
                 total = 0.0
                 for mid in item_mats:
-                    qty = round(rng.uniform(50, 500), 3)
+                    qty = rng.randint(50, 500)
                     unit_price = material_price[mid]
                     total += qty * unit_price
                     po_item_rows.append((po_id, mid, qty, unit_price))
@@ -692,8 +692,8 @@ def main():
         stock_qty = {}  # (store_id, material_id) -> 当前库存
         for sid in store_ids:
             for mid in material_ids:
-                qty = round(rng.uniform(200, 3000), 3)
-                safety = round(rng.uniform(50, 200), 3)
+                qty = rng.randint(200, 3000)
+                safety = rng.randint(50, 200)
                 stock_rows.append((sid, mid, qty, safety))
                 stock_qty[(sid, mid)] = qty
         insert_many(
@@ -762,9 +762,9 @@ def main():
                     recipe = recipe_by_spec[spec_id]
                     if recipe:
                         mid, recipe_qty = recipe[0]
-                        deduction = round(recipe_qty * qty, 3)
+                        deduction = recipe_qty * qty
                         before = stock_qty[(sid, mid)]
-                        after = max(0.0, round(before - deduction, 3))
+                        after = max(0, before - deduction)
                         stock_qty[(sid, mid)] = after
                         log_rows.append((
                             sid, mid, 2, -deduction, before, after,
@@ -806,7 +806,7 @@ def main():
                 if pi[0] == idx:
                     mid, qty = pi[1], pi[2]
                     before = stock_qty[(sid, mid)]
-                    after = round(before + qty, 3)
+                    after = before + qty
                     stock_qty[(sid, mid)] = after
                     inbound_log_rows.append((
                         sid, mid, 1, qty, before, after,
@@ -817,9 +817,9 @@ def main():
         for sid in store_ids:
             for _ in range(40):
                 mid = rng.choice(material_ids)
-                qty = round(rng.uniform(10, 60), 3)
+                qty = rng.randint(10, 60)
                 before = stock_qty[(sid, mid)]
-                after = max(0.0, round(before - qty, 3))
+                after = max(0, before - qty)
                 stock_qty[(sid, mid)] = after
                 ctype = rng.choice([4, 5])
                 waste_log_rows.append((

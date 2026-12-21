@@ -48,7 +48,7 @@ SELECT
     m.unit,
     ss.qty,
     ss.safety_qty,
-    ROUND(ss.safety_qty - ss.qty, 3) AS gap_qty,
+    CAST(ss.safety_qty AS SIGNED) - CAST(ss.qty AS SIGNED) AS gap_qty,
     CASE
         WHEN ss.qty <= 0 THEN '缺货'
         WHEN ss.qty <= ss.safety_qty THEN '预警'

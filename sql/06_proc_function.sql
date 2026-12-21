@@ -619,10 +619,10 @@ BEGIN
         store_name VARCHAR(50) NOT NULL,
         material_id INT UNSIGNED NOT NULL,
         material_name VARCHAR(50) NOT NULL,
-        current_qty DECIMAL(12,3) NOT NULL,
-        safety_qty DECIMAL(12,3) NOT NULL,
+        current_qty INT UNSIGNED NOT NULL,
+        safety_qty INT UNSIGNED NOT NULL,
         avg_daily_usage DECIMAL(12,3) NOT NULL,
-        suggest_qty DECIMAL(12,3) NOT NULL,
+        suggest_qty INT UNSIGNED NOT NULL,
         PRIMARY KEY (store_id, material_id)
     ) ENGINE=InnoDB;
 
@@ -653,11 +653,12 @@ BEGIN
                 st.qty AS current_qty,
                 st.safety_qty,
                 ROUND(COALESCE(u.avg_daily, 0), 3) AS avg_daily_usage,
-                ROUND(
+                CEIL(
                     GREATEST(
-                        st.safety_qty - st.qty + COALESCE(u.avg_daily, 0) * 3,
+                        CAST(st.safety_qty AS SIGNED) - CAST(st.qty AS SIGNED)
+                        + COALESCE(u.avg_daily, 0) * 3,
                         0
-                    ), 3
+                    )
                 ) AS suggest_qty
             FROM store_stock st
             LEFT JOIN (
