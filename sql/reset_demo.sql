@@ -61,16 +61,16 @@ SELECT '事件', COUNT(*), 1
 UNION ALL
 SELECT '订单', COUNT(*), 300 FROM orders
 UNION ALL
-SELECT '订单明细', COUNT(*), 929 FROM order_item
+SELECT '订单明细', COUNT(*), 926 FROM order_item
 UNION ALL
-SELECT '日结', COUNT(*), 230 FROM daily_settle;
+SELECT '日结', COUNT(*), 234 FROM daily_settle;
 
 SELECT fn_product_cost(1) AS fn_product_cost_1,
        fn_stock_cups(1, 1) AS fn_stock_cups_1_1;
 
 -- ---------------------------------------------------------------- 4. 缺料场景（手工）
 -- 演示第二幕「数据库拒绝交易」时，把门店 1、珍珠奶茶中杯用的主料调到 3，
--- 再去收银台下同一款，就能看到中文错误「原料不足：… 需要 …，当前库存 3.000」。
+-- 再去收银台下同一款，就能看到中文错误「原料不足：… 需要 …，当前库存 3」。
 -- 用完执行 reset_demo.sql 或 reset_demo.sh 恢复。
 --
 -- UPDATE store_stock ss
