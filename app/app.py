@@ -22,6 +22,7 @@ from __future__ import annotations
 
 import json
 import os
+import re
 import sys
 import traceback
 from datetime import date, datetime, timedelta
@@ -43,6 +44,7 @@ except Exception:  # pragma: no cover - 拿不到纯 Python 实现时保持原�
 
 from flask import Flask, jsonify, render_template, request, session, redirect, url_for  # noqa: E402
 from werkzeug.exceptions import HTTPException
+from werkzeug.security import check_password_hash  # noqa: E402
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
@@ -76,6 +78,8 @@ app.json.default = _json_default
 ORDER_STATUS = {0: "待支付", 1: "制作中", 2: "已完成", 3: "已取消"}
 ORDER_TYPE = {1: "堂食", 2: "外带", 3: "外卖"}
 PAY_METHOD = {1: "微信", 2: "支付宝", 3: "现金", 4: "会员余额"}
+# 会员支付密码策略：恰好 8 位，且同时含大写、小写、数字、特殊字符
+PAY_PASSWORD_RE = re.compile(r"^(?=.*[a-z])(?=.*[A-Z])(?=.*\d)(?=.*[!@#$%&*]).{8}$")
 
 # 三个演示账号对应三种角色，页面权限由登录账号决定（同时由数据库账号密码真实验证）
 ROLE_DEFS = {
@@ -366,8 +370,9 @@ def api_member_lookup():
         raise BadRequest("请输入手机号或会员卡号")
     row = db.query_one(
         "SELECT m.member_id, m.member_no, m.phone, m.nickname, m.level_id,"
-        "       m.total_amount, m.points, m.status,"
-        "       l.level_name, l.discount"
+        "       m.total_amount, m.points, m.balance,"
+        "       m.pay_password_hash IS NOT NULL AS has_pay_password,"
+        "       m.status, l.level_name, l.discount"
         "  FROM member m JOIN member_level l ON l.level_id = m.level_id"
         " WHERE m.phone = %s OR m.member_no = %s",
         (keyword, keyword),
@@ -437,6 +442,23 @@ def api_place_order():
     for it in items:
         if not isinstance(it, dict) or "spec_id" not in it or "qty" not in it:
             raise BadRequest("明细格式不正确，需要 spec_id 与 qty")
+
+    # 会员余额支付：支付密码只在服务端校验，数据库里只有加盐哈希。
+    # 4001=密码错误/未设置；4002=余额不足（由 sp_place_order 判断并返回）
+    if pay_method == 4:
+        if not member_id:
+            return fail("会员余额支付必须先选择会员", code=4002)
+        pay_password = str(payload.get("pay_password") or "").strip()
+        if not PAY_PASSWORD_RE.fullmatch(pay_password):
+            return fail("支付密码须为 8 位，且包含大小写字母、数字和特殊字符", code=4001)
+        pwd_row = db.query_one(
+            "SELECT pay_password_hash FROM member WHERE member_id = %s",
+            (member_id,),
+        )
+        if not pwd_row or not pwd_row["pay_password_hash"]:
+            return fail("该会员未设置支付密码", code=4001)
+        if not check_password_hash(pwd_row["pay_password_hash"], pay_password):
+            return fail("支付密码错误", code=4001)
 
     items_json = json.dumps(items, ensure_ascii=False)
 

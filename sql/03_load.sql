@@ -89,7 +89,8 @@ REPLACE INTO TABLE member
 FIELDS TERMINATED BY ',' OPTIONALLY ENCLOSED BY '"'
 LINES TERMINATED BY '\n'
 IGNORE 1 LINES
-(member_no, phone, nickname, gender, birthday, level_id, total_amount, points, register_time, status);
+(member_no, phone, nickname, gender, birthday, level_id, total_amount, points,
+ balance, pay_password_hash, register_time, status);
 
 -- 8. 单品 product
 LOAD DATA LOCAL INFILE 'data/sample/product.csv'

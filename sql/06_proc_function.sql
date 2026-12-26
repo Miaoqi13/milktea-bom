@@ -110,6 +110,8 @@ proc: BEGIN
     DECLARE v_sqlstate CHAR(5) DEFAULT '';
     DECLARE v_errno INT DEFAULT 0;
     DECLARE v_errmsg VARCHAR(255) DEFAULT '';
+    DECLARE v_pay_amount DECIMAL(12,2) DEFAULT 0.00;
+    DECLARE v_balance DECIMAL(12,2) DEFAULT 0.00;
 
     DECLARE EXIT HANDLER FOR SQLEXCEPTION
     BEGIN
@@ -334,6 +336,39 @@ proc: BEGIN
         )
     WHERE o.order_id = p_order_id;
 
+    -- 10.5 会员余额支付：锁会员行，检查余额后扣款
+    --     余额扣款与订单/明细/库存流水处于同一事务；失败时整单回滚。
+    IF p_pay_method = 4 THEN
+        IF p_member_id IS NULL THEN
+            ROLLBACK;
+            SET p_order_id = 0;
+            SET p_code = 4002;
+            SET p_msg = '会员余额支付必须选择会员';
+            LEAVE proc;
+        END IF;
+
+        SELECT o.total_amount INTO v_pay_amount
+        FROM orders o
+        WHERE o.order_id = p_order_id;
+
+        SELECT m.balance INTO v_balance
+        FROM member m
+        WHERE m.member_id = p_member_id
+        FOR UPDATE;
+
+        IF v_balance < v_pay_amount THEN
+            ROLLBACK;
+            SET p_order_id = 0;
+            SET p_code = 4002;
+            SET p_msg = '会员余额不足';
+            LEAVE proc;
+        END IF;
+
+        UPDATE member
+        SET balance = balance - v_pay_amount
+        WHERE member_id = p_member_id;
+    END IF;
+
     -- 11. 会员累计消费
     IF p_member_id IS NOT NULL THEN
         UPDATE member
@@ -367,6 +402,7 @@ proc: BEGIN
     DECLARE v_store_id INT UNSIGNED DEFAULT NULL;
     DECLARE v_member_id INT UNSIGNED DEFAULT NULL;
     DECLARE v_total_amount DECIMAL(10,2) DEFAULT 0.00;
+    DECLARE v_pay_method TINYINT DEFAULT 0;
     DECLARE v_found TINYINT DEFAULT 0;
     DECLARE v_sqlstate CHAR(5) DEFAULT '';
     DECLARE v_errno INT DEFAULT 0;
@@ -404,8 +440,10 @@ proc: BEGIN
     START TRANSACTION;
 
     -- 锁住订单行：并发取消时第二个请求会等第一个提交后再判断状态
-    SELECT o.order_id, o.status, o.store_id, o.member_id, o.total_amount
-    INTO v_order_id, v_status, v_store_id, v_member_id, v_total_amount
+    SELECT o.order_id, o.status, o.store_id, o.member_id,
+           o.total_amount, o.pay_method
+    INTO v_order_id, v_status, v_store_id, v_member_id,
+         v_total_amount, v_pay_method
     FROM orders o
     WHERE o.order_id = p_order_id
     FOR UPDATE;
@@ -447,6 +485,13 @@ proc: BEGIN
     IF v_member_id IS NOT NULL THEN
         UPDATE member
         SET total_amount = GREATEST(total_amount - v_total_amount, 0)
+        WHERE member_id = v_member_id;
+    END IF;
+
+    -- 余额支付订单取消：原路退回会员卡余额
+    IF v_pay_method = 4 AND v_member_id IS NOT NULL THEN
+        UPDATE member
+        SET balance = balance + v_total_amount
         WHERE member_id = v_member_id;
     END IF;
 

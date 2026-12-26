@@ -100,6 +100,15 @@ def main() -> int:
     m = call("GET", "/api/members/lookup?keyword=15362316658")
     check("会员查询", m.get("ok") is True,
           f"{m.get('data', {}).get('level_name')} 折扣 {m.get('data', {}).get('discount')}")
+    check("会员查询返回余额且不泄露支付密码哈希",
+          m.get("ok") is True and "balance" in m.get("data", {})
+          and "pay_password_hash" not in m.get("data", {}),
+          f"余额 {m.get('data', {}).get('balance')}")
+    m2 = call("GET", "/api/members/lookup?keyword=M00000000002")
+    check("不同会员余额各不相同",
+          m2.get("ok") is True
+          and m2.get("data", {}).get("balance") != m.get("data", {}).get("balance"),
+          f"会员1={m.get('data', {}).get('balance')}，会员2={m2.get('data', {}).get('balance')}")
 
     print("== 2. 下单 / 取消（sp_place_order · sp_cancel_order）==")
     order = call("POST", "/api/orders", {
@@ -137,6 +146,48 @@ def main() -> int:
     missing = call("POST", "/api/orders/999999/cancel", {})
     check("取消不存在订单（3001）", missing.get("code") == 3001, missing.get("msg", ""))
 
+    print("== 2.5 会员余额支付 ==")
+    before = call("GET", "/api/members/lookup?keyword=15362316658")
+    before_balance = float(before.get("data", {}).get("balance") or 0)
+    bad_format = call("POST", "/api/orders", {
+        "store_id": 1, "member_id": 1, "emp_id": 1,
+        "order_type": 1, "pay_method": 4, "pay_password": "123456",
+        "items": [{"spec_id": 1, "qty": 1, "sweetness": "正常", "ice": "正常"}],
+    })
+    check("支付密码不足 8 位/复杂度被拒（4001）",
+          bad_format.get("code") == 4001, bad_format.get("msg", ""))
+
+    wrong_pay = call("POST", "/api/orders", {
+        "store_id": 1, "member_id": 1, "emp_id": 1,
+        "order_type": 1, "pay_method": 4, "pay_password": "Wrong@12",
+        "items": [{"spec_id": 1, "qty": 1, "sweetness": "正常", "ice": "正常"}],
+    })
+    check("余额支付密码错误被拒（4001）", wrong_pay.get("code") == 4001, wrong_pay.get("msg", ""))
+
+    paid = call("POST", "/api/orders", {
+        "store_id": 1, "member_id": 1, "emp_id": 1,
+        "order_type": 1, "pay_method": 4, "pay_password": "Mt@2026!",
+        "items": [{"spec_id": 1, "qty": 1, "sweetness": "正常", "ice": "正常"}],
+    })
+    pay_ok = paid.get("ok") is True
+    pay_order = paid.get("data", {}).get("order") or {}
+    after_paid = call("GET", "/api/members/lookup?keyword=15362316658")
+    after_balance = float(after_paid.get("data", {}).get("balance") or 0)
+    check("余额支付成功", pay_ok,
+          f"订单 {paid.get('order_id')} 实收 {pay_order.get('total_amount')}")
+    check("余额按订单实收扣减",
+          pay_ok and after_balance == before_balance - float(pay_order.get("total_amount") or 0),
+          f"{before_balance} -> {after_balance}")
+    if pay_ok:
+        pay_cancel = call("POST", f"/api/orders/{paid.get('order_id')}/cancel", {"emp_id": 1})
+        after_cancel = call("GET", "/api/members/lookup?keyword=15362316658")
+        cancel_balance = float(after_cancel.get("data", {}).get("balance") or 0)
+        check("余额支付订单取消后余额退回",
+              pay_cancel.get("ok") is True and cancel_balance == before_balance,
+              f"{after_balance} -> {cancel_balance}")
+        deleted_pay = call("DELETE", f"/api/orders/{paid.get('order_id')}")
+        check("删除余额支付测试订单", deleted_pay.get("ok") is True, deleted_pay.get("msg", ""))
+
     print("== 3. 订单查询 ==")
     lst = call("GET", "/api/orders?store_id=1&limit=5")
     check("订单列表", lst.get("ok") and len(lst["data"]) > 0, f"{len(lst.get('data', []))} 条")
@@ -170,6 +221,14 @@ def main() -> int:
             check(name + " 页面可打开", resp.status == 200 and "奶茶 BOM" in html and "登录" not in html[:200])
         except Exception as exc:  # noqa: BLE001
             check(name + " 页面可打开", False, str(exc))
+
+    try:
+        with CLIENT.open(BASE + "/", timeout=10) as resp:
+            cashier_html = resp.read().decode("utf-8")
+        check("收银台含会员余额支付密码框",
+              'id="payPasswordField"' in cashier_html and 'id="payPassword"' in cashier_html)
+    except Exception as exc:  # noqa: BLE001
+        check("收银台含会员余额支付密码框", False, str(exc))
 
     passed = sum(1 for ok_, _, _ in results if ok_)
     total = len(results)

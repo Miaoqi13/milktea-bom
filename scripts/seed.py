@@ -31,6 +31,14 @@ import math as _math
 import pymysql
 from faker import Faker
 
+from payment_passwords import (
+    DEMO_PAY_PASSWORD,
+    generate_balances,
+    generate_passwords,
+    hash_passwords,
+    write_mapping,
+)
+
 # ---------------------------------------------------------------------------
 # 基本配置
 # ---------------------------------------------------------------------------
@@ -284,7 +292,8 @@ CSV_TABLES = [
     ("store", ["store_code", "store_name", "city", "address", "phone", "open_time", "close_time", "status"], None),
     ("employee", ["emp_no", "store_id", "emp_name", "gender", "phone", "position", "hire_date", "status"], None),
     ("member", ["member_no", "phone", "nickname", "gender", "birthday", "level_id",
-                "total_amount", "points", "register_time", "status"], None),
+                "total_amount", "points", "balance", "pay_password_hash",
+                "register_time", "status"], None),
     ("product", ["product_code", "product_name", "category_id", "description", "base_price", "is_on_sale"], None),
     ("product_spec", ["product_id", "spec_name", "size_ml", "price", "status"], None),
     ("material", ["material_code", "material_name", "mcat_id", "supplier_id", "unit",
@@ -455,6 +464,16 @@ def main():
         # 各等级对应的累计消费区间（元），保证消费额达到该等级升级门槛
         level_bands = {1: (0, 500), 2: (500, 2000), 3: (2000, 5000),
                        4: (5000, 10000), 5: (10000, 15000)}
+        # 每个会员独立 8 位复杂支付密码；会员 1 使用固定演示密码，其余随机且互不重复。
+        member_passwords = [DEMO_PAY_PASSWORD] + generate_passwords(
+            targets["members"] - 1, {DEMO_PAY_PASSWORD}
+        )
+        member_hashes = hash_passwords(member_passwords)
+        member_balances = generate_balances(targets["members"])
+        print(
+            f"  member 支付密码: {len(member_passwords)} 个已生成并完成 scrypt 哈希；"
+            "余额各不相同"
+        )
         for i in range(targets["members"]):
             level_id = rng.choice(level_weights)
             lo, hi = level_bands[level_id]
@@ -468,14 +487,28 @@ def main():
                 level_id,
                 total_amount,
                 int(total_amount * 10),
+                member_balances[i],
+                member_hashes[i],
                 _random_datetime((2020, 1, 1), (2026, 12, 10)),
                 1,
             ))
         insert_many(
             cursor,
             "INSERT INTO member (member_no, phone, nickname, gender, birthday, level_id, "
-            "total_amount, points, register_time, status) VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s)",
+            "total_amount, points, balance, pay_password_hash, register_time, status) "
+            "VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s)",
             members, "member 会员")
+        # 演示口令表只写本地、不进 git；数据库里只保存 scrypt 哈希。
+        mapping_path = write_mapping([
+            {
+                "member_no": row[0],
+                "phone": row[1],
+                "password": member_passwords[i],
+                "balance": row[8],
+            }
+            for i, row in enumerate(members)
+        ])
+        print(f"  支付口令表（仅本地演示用）: {mapping_path}")
         member_ids = [i + 1 for i in range(len(members))]
 
         # 5. 商品品类 category ----------------------------------------------

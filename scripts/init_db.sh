@@ -53,8 +53,9 @@ else
   hr "2. 建表 01_schema.sql"
   "${MYSQL[@]}" "$DB_NAME" < sql/01_schema.sql
 
-  hr "3. 扩展表 patch/01_add_stock_warn.sql"
+  hr "3. 扩展表与会员支付补丁 patch/01_add_stock_warn.sql + patch/02_add_member_balance_password.sql"
   "${MYSQL[@]}" "$DB_NAME" < sql/patch/01_add_stock_warn.sql
+  "${MYSQL[@]}" "$DB_NAME" < sql/patch/02_add_member_balance_password.sql
 
   hr "4. 基础主数据 02_seed.sql"
   "${MYSQL[@]}" "$DB_NAME" < sql/02_seed.sql

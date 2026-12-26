@@ -4,6 +4,7 @@
 
   const SWEETNESS = ["无糖", "三分", "五分", "七分", "正常"];
   const ICE = ["去冰", "少冰", "正常", "热"];
+  const PAY_PASSWORD_RE = /^(?=.*[a-z])(?=.*[A-Z])(?=.*\d)(?=.*[!@#$%&*]).{8}$/;
 
   const el = {
     store: document.getElementById("storeSelect"),
@@ -14,6 +15,8 @@
     memberInfo: document.getElementById("memberInfo"),
     orderType: document.getElementById("orderType"),
     payMethod: document.getElementById("payMethod"),
+    payPasswordField: document.getElementById("payPasswordField"),
+    payPassword: document.getElementById("payPassword"),
     menu: document.getElementById("menu"),
     cartList: document.getElementById("cartList"),
     cartTotal: document.getElementById("cartTotal"),
@@ -200,10 +203,22 @@
       return;
     }
     member = res.data;
+    el.payPassword.value = "";
     el.memberInfo.innerHTML =
       "<b>" + esc(member.nickname || member.member_no) + "</b> · " +
       esc(member.level_name) + " · 折扣 " + Number(member.discount).toFixed(2) +
-      " · 累计消费 ¥" + money(member.total_amount);
+      " · 累计消费 ¥" + money(member.total_amount) +
+      " · 余额 ¥" + money(member.balance) +
+      (Number(member.has_pay_password) ? "" : "（未设置支付密码）");
+  }
+
+  // 只有选择“会员余额”时才显示支付密码框；切换支付方式时清空已输入内容
+  function syncPayPasswordField() {
+    const isBalance = el.payMethod.value === "4";
+    el.payPasswordField.style.display = isBalance ? "" : "none";
+    if (!isBalance) {
+      el.payPassword.value = "";
+    }
   }
 
   // -------------------------------------------------------------- 下单
@@ -237,6 +252,22 @@
       toast("购物车为空，请先选择饮品");
       return;
     }
+
+    const payMethod = Number(el.payMethod.value);
+    let payPassword = "";
+    if (payMethod === 4) {
+      if (!member) {
+        toast("会员余额支付请先选择会员");
+        return;
+      }
+      payPassword = el.payPassword.value.trim();
+      if (!PAY_PASSWORD_RE.test(payPassword)) {
+        toast("支付密码须为 8 位，且包含大小写字母、数字和特殊字符");
+        el.payPassword.focus();
+        return;
+      }
+    }
+
     el.placeOrder.disabled = true;
     el.result.className = "";
     el.result.innerHTML = "";
@@ -248,7 +279,8 @@
           member_id: member ? member.member_id : null,
           emp_id: el.emp.value ? Number(el.emp.value) : null,
           order_type: Number(el.orderType.value),
-          pay_method: Number(el.payMethod.value),
+          pay_method: payMethod,
+          pay_password: payMethod === 4 ? payPassword : null,
           items: cart.map(function (c) {
             return {
               spec_id: c.spec_id,
@@ -263,12 +295,19 @@
       if (!res.ok) {
         // 关键演示点：把数据库返回的中文原因原样展示（如“原料不足：燕麦奶 需要 40…”）
         showError(res.msg, res.code);
+        if (res.code === 4001 || res.code === 4002) {
+          el.payPassword.value = "";
+        }
         return;
       }
       showSuccess(res);
+      el.payPassword.value = "";
       cart = [];
       renderCart();
       await loadMenu(storeId);
+      if (member) {
+        await lookupMember();
+      }
     } catch (e) {
       showError(e.message, 9001);
     } finally {
@@ -285,7 +324,10 @@
     el.memberInput.value = "";
     member = null;
     el.memberInfo.textContent = "当前为散客，不享受会员折扣";
+    el.payPassword.value = "";
   });
+  el.payMethod.addEventListener("change", syncPayPasswordField);
+  syncPayPasswordField();
   el.placeOrder.addEventListener("click", placeOrder);
   el.clearCart.addEventListener("click", function () {
     cart = [];

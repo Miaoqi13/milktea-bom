@@ -5,7 +5,7 @@
 --     mysql --local-infile=1 -u root -p < sql/run_all.sql
 --
 -- 执行顺序（顺序本身就是知识点，不要随意调换）：
---     00_init → 01_schema → patch/01_add_stock_warn → 02_seed（基础主数据）
+--     00_init → 01_schema → patch/01_add_stock_warn → patch/02_add_member_balance_password → 02_seed（基础主数据）
 --     → 05_view_index → 06_proc_function → 10_delete_order
 --     → 【数据步骤】样例 CSV 灌入（必须在这里，见下方说明）
 --     → 07_trigger → 08_event → 09_security（三个演示账号，必须有 CREATE USER 权限）
@@ -63,6 +63,7 @@ DROP VIEW      IF EXISTS v_category_sales;
 
 SOURCE sql/01_schema.sql;
 SOURCE sql/patch/01_add_stock_warn.sql;
+SOURCE sql/patch/02_add_member_balance_password.sql;
 
 -- ---------------------------------------------------------------- 1. 基础主数据
 -- 注意：样例 CSV 路线不执行 02_seed.sql。
@@ -134,7 +135,8 @@ LOAD DATA LOCAL INFILE 'data/sample/employee.csv' REPLACE INTO TABLE employee
 
 LOAD DATA LOCAL INFILE 'data/sample/member.csv' REPLACE INTO TABLE member
   FIELDS TERMINATED BY ',' OPTIONALLY ENCLOSED BY '"' LINES TERMINATED BY '\n' IGNORE 1 LINES
-  (member_no, phone, nickname, gender, birthday, level_id, total_amount, points, register_time, status);
+  (member_no, phone, nickname, gender, birthday, level_id, total_amount, points,
+   balance, pay_password_hash, register_time, status);
 
 LOAD DATA LOCAL INFILE 'data/sample/product.csv' REPLACE INTO TABLE product
   FIELDS TERMINATED BY ',' OPTIONALLY ENCLOSED BY '"' LINES TERMINATED BY '\n' IGNORE 1 LINES
