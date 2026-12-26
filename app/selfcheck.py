@@ -4,13 +4,14 @@
     python3 app/selfcheck.py            # 默认 http://127.0.0.1:5000
     BASE=http://127.0.0.1:5000 python3 app/selfcheck.py
 
-注意：会真的下一单再取消（订单号会变），跑完请用
+注意：会真的下一单、取消，然后删除该已取消订单（订单号会变），跑完请用
     bash scripts/reset_demo.sh --sample
 把演示库恢复干净。
 """
 
 from __future__ import annotations
 
+import http.cookiejar
 import json
 import os
 import sys
@@ -22,7 +23,16 @@ BASE = os.environ.get("BASE", "http://127.0.0.1:5000")
 results: list[tuple[bool, str, str]] = []
 
 
-def call(method: str, path: str, body=None):
+def new_client():
+    return urllib.request.build_opener(
+        urllib.request.HTTPCookieProcessor(http.cookiejar.CookieJar()))
+
+
+CLIENT = new_client()
+
+
+def call(method: str, path: str, body=None, client=None):
+    opener = client or CLIENT
     url = BASE + path
     data = None
     headers = {}
@@ -31,7 +41,7 @@ def call(method: str, path: str, body=None):
         headers["Content-Type"] = "application/json"
     req = urllib.request.Request(url, data=data, headers=headers, method=method)
     try:
-        with urllib.request.urlopen(req, timeout=15) as resp:
+        with opener.open(req, timeout=15) as resp:
             return json.loads(resp.read().decode("utf-8"))
     except urllib.error.HTTPError as e:
         return json.loads(e.read().decode("utf-8"))
@@ -43,6 +53,36 @@ def check(name: str, cond: bool, detail: str = ""):
 
 
 def main() -> int:
+    print("== 0. 登录与角色权限 ==")
+    login = call("POST", "/api/login", {
+        "username": "mt_manager",
+        "password": os.environ.get("MT_MANAGER_PASSWORD", "Mt_Man_2026"),
+    })
+    check("店长登录", login.get("ok") is True, login.get("msg", ""))
+
+    ro = new_client()
+    ro_login = call("POST", "/api/login", {
+        "username": "mt_readonly",
+        "password": os.environ.get("MT_READONLY_PASSWORD", "Mt_Read_2026"),
+    }, client=ro)
+    ro_orders = call("GET", "/api/orders?limit=1", client=ro)
+    ro_place = call("POST", "/api/orders", {
+        "store_id": 1, "items": [{"spec_id": 1, "qty": 1}],
+    }, client=ro)
+    check("只读账号可看订单、不能下单（403）",
+          ro_login.get("ok") is True and ro_orders.get("ok") is True and ro_place.get("code") == 403,
+          f"login={ro_login.get('data', {}).get('role')} 下单返回 code={ro_place.get('code')}")
+
+    cash = new_client()
+    cash_login = call("POST", "/api/login", {
+        "username": "mt_cashier",
+        "password": os.environ.get("MT_CASHIER_PASSWORD", "Mt_Cash_2026"),
+    }, client=cash)
+    cash_backup = call("POST", "/api/system/backup", {}, client=cash)
+    check("收银账号不能访问系统备份（403）",
+          cash_login.get("ok") is True and cash_backup.get("code") == 403,
+          f"login={cash_login.get('data', {}).get('role')} 备份返回 code={cash_backup.get('code')}")
+
     print("== 1. 基础数据 ==")
     h = call("GET", "/api/health")
     check("健康检查", h.get("ok") is True, f"订单 {h.get('data', {}).get('orders')} 单")
@@ -75,12 +115,24 @@ def main() -> int:
     check("下单后库存扣减流水", len(logs) == 7, f"{len(logs)} 条（珍珠奶茶中杯 7 种原料）")
 
     if ok:
+        blocked = call("DELETE", f"/api/orders/{oid}")
+        check("删除未取消订单被拒（3002）", blocked.get("code") == 3002, blocked.get("msg", ""))
+
         cancel = call("POST", f"/api/orders/{oid}/cancel", {"emp_id": 1})
         back = cancel.get("data", {}).get("rollback_logs", [])
         check("取消订单", cancel.get("ok") is True and cancel.get("code") == 0, cancel.get("msg", ""))
         check("取消回补流水", len(back) == 7, f"{len(back)} 条")
         again = call("POST", f"/api/orders/{oid}/cancel", {})
         check("重复取消被拒（3002）", again.get("code") == 3002, again.get("msg", ""))
+
+        deleted = call("DELETE", f"/api/orders/{oid}")
+        check("删除已取消订单",
+              deleted.get("ok") is True and deleted.get("data", {}).get("deleted") is True,
+              deleted.get("msg", ""))
+        gone = call("GET", f"/api/orders/{oid}")
+        check("删除后订单不存在（3001）", gone.get("code") == 3001, gone.get("msg", ""))
+        deleted_again = call("DELETE", f"/api/orders/{oid}")
+        check("重复删除被拒（3001）", deleted_again.get("code") == 3001, deleted_again.get("msg", ""))
 
     missing = call("POST", "/api/orders/999999/cancel", {})
     check("取消不存在订单（3001）", missing.get("code") == 3001, missing.get("msg", ""))
@@ -110,11 +162,12 @@ def main() -> int:
 
     print("== 5. 页面 ==")
     for path, name in [("/", "收银台"), ("/stock", "库存看板"),
-                       ("/dashboard", "经营看板"), ("/orders", "订单列表")]:
+                       ("/dashboard", "经营看板"), ("/orders", "订单列表"),
+                       ("/system", "系统管理")]:
         try:
-            with urllib.request.urlopen(BASE + path, timeout=10) as resp:
+            with CLIENT.open(BASE + path, timeout=10) as resp:
                 html = resp.read().decode("utf-8")
-            check(name + " 页面可打开", resp.status == 200 and "奶茶 BOM" in html)
+            check(name + " 页面可打开", resp.status == 200 and "奶茶 BOM" in html and "登录" not in html[:200])
         except Exception as exc:  # noqa: BLE001
             check(name + " 页面可打开", False, str(exc))
 

@@ -10,12 +10,23 @@
 <header class="topbar">
   <div class="brand"><span class="dot"></span>奶茶 BOM 门店系统</div>
   <nav class="tabs">
+    {% if session_info.can_cashier %}
     <a href="/" class="{{ 'active' if page == 'cashier' }}">收银台</a>
+    {% endif %}
     <a href="/stock" class="{{ 'active' if page == 'stock' }}">库存看板</a>
+    {% if session_info.can_dashboard %}
     <a href="/dashboard" class="{{ 'active' if page == 'dashboard' }}">经营看板</a>
+    {% endif %}
     <a href="/orders" class="{{ 'active' if page == 'orders' }}">订单列表</a>
+    {% if session_info.can_system %}
+    <a href="/system" class="{{ 'active' if page == 'system' }}">系统管理</a>
+    {% endif %}
   </nav>
-  <div class="db-hint" id="dbHint"></div>
+  <div class="top-right">
+    <div class="db-hint" id="dbHint"></div>
+    <span class="user-chip">{{ session_info.role }} · {{ session_info.user }}</span>
+    <button class="logout-btn" id="logoutBtn" type="button">退出</button>
+  </div>
 </header>
 
 <main>
@@ -23,6 +34,7 @@
 </main>
 
 <div id="toast" class="toast"></div>
+<script>window.MILKTEA_SESSION = {{ session_info|tojson }};</script>
 <script src="{{ url_for('static', filename='js/common.js') }}"></script>
 {% block scripts %}{% endblock %}
 </body>

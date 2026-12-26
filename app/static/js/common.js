@@ -9,6 +9,10 @@
       opt.body = JSON.stringify(opt.body);
     }
     const resp = await fetch(url, opt);
+    if (resp.status === 401) {
+      window.location.href = "/login";
+      return { ok: false, code: 401, msg: "请先登录" };
+    }
     let data;
     try {
       data = await resp.json();
@@ -71,4 +75,15 @@
     const d = new Date(iso + "T00:00:00");
     return "周" + w[d.getDay()];
   };
+
+  const logoutBtn = document.getElementById("logoutBtn");
+  if (logoutBtn) {
+    logoutBtn.addEventListener("click", async function () {
+      try {
+        await fetch("/api/logout", { method: "POST" });
+      } finally {
+        window.location.href = "/login";
+      }
+    });
+  }
 })();

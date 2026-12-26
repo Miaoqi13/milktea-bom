@@ -44,9 +44,10 @@ GRANT SELECT ON `milktea`.`v_hot_product`      TO 'mt_readonly'@'localhost';
 GRANT SELECT ON `milktea`.`v_member_consume`   TO 'mt_readonly'@'localhost';
 GRANT SELECT ON `milktea`.`v_category_sales`   TO 'mt_readonly'@'localhost';
 
--- 2.2 收银账号：存储过程 EXECUTE + 在售视图/规格查询 + 会员表列级 SELECT
+-- 2.2 收银账号：存储过程 EXECUTE（下单/取消/删除）+ 在售视图/规格查询 + 会员表列级 SELECT
 GRANT EXECUTE ON PROCEDURE `milktea`.`sp_place_order`  TO 'mt_cashier'@'localhost';
 GRANT EXECUTE ON PROCEDURE `milktea`.`sp_cancel_order` TO 'mt_cashier'@'localhost';
+GRANT EXECUTE ON PROCEDURE `milktea`.`sp_delete_order` TO 'mt_cashier'@'localhost';
 GRANT SELECT ON `milktea`.`v_on_sale_product` TO 'mt_cashier'@'localhost';
 GRANT SELECT ON `milktea`.`product_spec`       TO 'mt_cashier'@'localhost';
 -- 列级权限：只看会员卡号、昵称、等级、积分，看不到手机号 phone
@@ -73,6 +74,8 @@ SHOW GRANTS FOR 'mt_manager'@'localhost';
 --      SELECT member_no, nickname FROM milktea.member LIMIT 3;  -- 成功
 --      SELECT phone FROM milktea.member LIMIT 1;                 -- ERROR 1143 列级拒绝
 --      CALL milktea.sp_cancel_order(...);  -- 有 EXECUTE 权限；参数不合法的报错是业务错误，不是权限错误
+--      CALL milktea.sp_delete_order(999999, @c, @m); SELECT @c;  -- 返回 3001（订单不存在）：说明有 EXECUTE 权限
+--      DELETE FROM milktea.orders WHERE order_id = 999999;       -- ERROR 1142：没有表的 DELETE 权限
 --    mt_manager / Mt_Man_2026：
 --      SELECT COUNT(*) FROM milktea.orders;          -- 成功
 --

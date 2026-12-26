@@ -18,6 +18,9 @@
   };
 
   const STATUS_BADGE = { 0: "gray", 1: "blue", 2: "green", 3: "red" };
+  const CAN_MODIFY = !!(window.MILKTEA_SESSION && window.MILKTEA_SESSION.can_modify);
+  const empField = document.getElementById("empField");
+  if (!CAN_MODIFY && empField) empField.style.display = "none";
   let storeId = null;
 
   async function loadEmployees(id) {
@@ -51,7 +54,15 @@
     }
     el.body.innerHTML = rows
       .map(function (o) {
-        const canCancel = o.status === 0 || o.status === 1;
+        const canCancel = CAN_MODIFY && (o.status === 0 || o.status === 1);
+        const canDelete = CAN_MODIFY && o.status === 3;
+        const ops = '<button class="ghost small" data-act="detail" data-id="' + o.order_id + '">明细</button>' +
+          (CAN_MODIFY
+            ? '<button class="small ' + (canCancel ? "danger" : "") + '" data-act="cancel" data-id="' +
+              o.order_id + '" ' + (canCancel ? "" : "disabled") + ">取消</button>" +
+              '<button class="ghost small" data-act="delete" data-id="' +
+              o.order_id + '" ' + (canDelete ? "" : "disabled") + ">删除</button>"
+            : '<span class="muted">只读</span>');
         return (
           "<tr>" +
           "<td>" + esc(o.order_no) + "</td>" +
@@ -64,11 +75,7 @@
           "<td>" + esc(o.pay_method_text) + "</td>" +
           '<td><span class="badge ' + (STATUS_BADGE[o.status] || "gray") + '">' +
           esc(o.status_text) + "</span></td>" +
-          '<td style="display:flex;gap:6px;">' +
-          '<button class="ghost small" data-act="detail" data-id="' + o.order_id + '">明细</button>' +
-          '<button class="small ' + (canCancel ? "danger" : "") + '" data-act="cancel" data-id="' +
-          o.order_id + '" ' + (canCancel ? "" : "disabled") + ">取消</button>" +
-          "</td></tr>"
+          '<td style="display:flex;gap:6px;">' + ops + "</td></tr>"
         );
       })
       .join("");
@@ -76,6 +83,7 @@
     el.body.querySelectorAll("button").forEach(function (b) {
       b.addEventListener("click", function () {
         if (b.dataset.act === "detail") showDetail(Number(b.dataset.id));
+        else if (b.dataset.act === "delete") deleteOrder(Number(b.dataset.id));
         else cancelOrder(Number(b.dataset.id));
       });
     });
@@ -139,6 +147,18 @@
     toast("已取消，回补 " + (res.data.rollback_logs || []).length + " 条库存流水");
     await loadList();
     showDetail(orderId);
+  }
+
+  async function deleteOrder(orderId) {
+    if (!window.confirm("确认永久删除已取消订单 " + orderId + "？\n订单明细会随外键级联删除，库存流水保留作审计。")) return;
+    const res = await api("/api/orders/" + orderId, { method: "DELETE" });
+    if (!res.ok) {
+      toast("删除失败：" + res.msg);
+      return;
+    }
+    toast(res.msg || "订单已删除");
+    el.panel.style.display = "none";
+    await loadList();
   }
 
   el.reload.addEventListener("click", loadList);

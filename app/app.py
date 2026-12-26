@@ -4,6 +4,7 @@
 
   POST /api/orders                      -> CALL sp_place_order
   POST /api/orders/<id>/cancel          -> CALL sp_cancel_order
+  DELETE /api/orders/<id>               -> CALL sp_delete_order（仅已取消订单）
   GET  /api/orders                      -> orders + order_item
   GET  /api/stores/<id>/stock           -> store_stock + stock_warn + v_store_stock_warn
   GET  /api/stores/<id>/dashboard       -> v_daily_sales + v_hot_product + v_product_cost
@@ -40,17 +41,19 @@ try:
 except Exception:  # pragma: no cover - 拿不到纯 Python 实现时保持原样
     pass
 
-from flask import Flask, jsonify, render_template, request  # noqa: E402
+from flask import Flask, jsonify, render_template, request, session, redirect, url_for  # noqa: E402
 from werkzeug.exceptions import HTTPException
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
 import db  # noqa: E402
+import system_ops  # noqa: E402
 
 APP_PORT = int(os.environ.get("APP_PORT", "5000"))
 APP_HOST = os.environ.get("APP_HOST", "127.0.0.1")
 
 app = Flask(__name__)
+app.secret_key = os.environ.get("MILKTEA_SECRET_KEY", "milktea-bom-demo-secret")
 app.json.ensure_ascii = False
 app.json.sort_keys = False
 
@@ -73,6 +76,60 @@ app.json.default = _json_default
 ORDER_STATUS = {0: "待支付", 1: "制作中", 2: "已完成", 3: "已取消"}
 ORDER_TYPE = {1: "堂食", 2: "外带", 3: "外卖"}
 PAY_METHOD = {1: "微信", 2: "支付宝", 3: "现金", 4: "会员余额"}
+
+# 三个演示账号对应三种角色，页面权限由登录账号决定（同时由数据库账号密码真实验证）
+ROLE_DEFS = {
+    "mt_readonly": {
+        "label": "只读分析",
+        "home": "/dashboard",
+        "can_cashier": False,
+        "can_dashboard": True,
+        "can_system": False,
+        "can_modify": False,
+        "pages": ["stock", "dashboard", "orders"],
+    },
+    "mt_cashier": {
+        "label": "收银员",
+        "home": "/",
+        "can_cashier": True,
+        "can_dashboard": False,
+        "can_system": False,
+        "can_modify": True,
+        "pages": ["cashier", "stock", "orders"],
+    },
+    "mt_manager": {
+        "label": "店长",
+        "home": "/",
+        "can_cashier": True,
+        "can_dashboard": True,
+        "can_system": True,
+        "can_modify": True,
+        "pages": ["cashier", "stock", "dashboard", "orders", "system"],
+    },
+}
+
+
+def _login_accounts():
+    return [
+        {
+            "user": "mt_readonly",
+            "password": os.environ.get("MT_READONLY_PASSWORD", "Mt_Read_2026"),
+            "role": "只读分析",
+            "desc": "查看库存、经营看板和订单；不能收银、修改或管理",
+        },
+        {
+            "user": "mt_cashier",
+            "password": os.environ.get("MT_CASHIER_PASSWORD", "Mt_Cash_2026"),
+            "role": "收银员",
+            "desc": "收银下单、取消/删除订单；可以查看库存看板",
+        },
+        {
+            "user": "mt_manager",
+            "password": os.environ.get("MT_MANAGER_PASSWORD", "Mt_Man_2026"),
+            "role": "店长",
+            "desc": "全部页面权限，包含经营看板和系统管理（备份/恢复）",
+        },
+    ]
 
 
 # ---------------------------------------------------------------------------
@@ -130,9 +187,122 @@ def _on_unexpected(err: Exception):
     return fail(f"服务端异常：{err}", code=9001, http_status=500)
 
 
+# ---------------------------------------------------------------------------
+# 登录与角色权限
+# ---------------------------------------------------------------------------
+PUBLIC_ENDPOINTS = {"page_login", "api_login", "favicon", "static"}
+
+PERMISSION_BY_ENDPOINT = {
+    "api_health": lambda r: True,
+    "api_stores": lambda r: True,
+    "api_employees": lambda r: True,
+    "api_menu": lambda r: r["can_cashier"],
+    "api_member_lookup": lambda r: r["can_cashier"],
+    "api_place_order": lambda r: r["can_cashier"],
+    "api_cancel_order": lambda r: r["can_cashier"],
+    "api_delete_order": lambda r: r["can_cashier"],
+    "api_orders": lambda r: True,
+    "api_order_detail": lambda r: True,
+    "api_stock": lambda r: True,
+    "api_restock": lambda r: True,
+    "api_dashboard": lambda r: r["can_dashboard"],
+    "api_system_backups": lambda r: r["can_system"],
+    "api_system_backup": lambda r: r["can_system"],
+    "api_system_verify": lambda r: r["can_system"],
+    "api_system_restore": lambda r: r["can_system"],
+    "api_system_restore_latest": lambda r: r["can_system"],
+    "api_system_security_check": lambda r: r["can_system"],
+    "api_logout": lambda r: True,
+    "api_me": lambda r: True,
+    "page_cashier": lambda r: r["can_cashier"],
+    "page_stock": lambda r: True,
+    "page_dashboard": lambda r: r["can_dashboard"],
+    "page_orders": lambda r: True,
+    "page_system": lambda r: r["can_system"],
+}
+
+
+@app.before_request
+def _auth_guard():
+    if request.endpoint in PUBLIC_ENDPOINTS or request.path.startswith("/static/"):
+        return None
+    if request.endpoint is None:
+        return None
+    role = ROLE_DEFS.get(session.get("user"))
+    if not role:
+        if request.path.startswith("/api/"):
+            return fail("请先登录", code=401, http_status=401)
+        return redirect(url_for("page_login"))
+    checker = PERMISSION_BY_ENDPOINT.get(request.endpoint)
+    allowed = checker(role) if checker else False
+    if not allowed:
+        if request.path.startswith("/api/"):
+            return fail("当前账号无权执行该操作", code=403, http_status=403)
+        return redirect(role["home"])
+    return None
+
+
+@app.context_processor
+def _inject_session_info():
+    user = session.get("user") or ""
+    role = ROLE_DEFS.get(user) or {}
+    info = {
+        "user": user,
+        "role": role.get("label", ""),
+        "can_cashier": bool(role.get("can_cashier")),
+        "can_dashboard": bool(role.get("can_dashboard")),
+        "can_system": bool(role.get("can_system")),
+        "can_modify": bool(role.get("can_modify")),
+    }
+    return {"session_info": info}
+
+
 @app.get("/favicon.ico")
 def favicon():
     return "", 204
+
+
+# ---------------------------------------------------------------------------
+# 登录 / 退出
+# ---------------------------------------------------------------------------
+@app.get("/login")
+def page_login():
+    user = session.get("user")
+    if user in ROLE_DEFS:
+        return redirect(ROLE_DEFS[user]["home"])
+    return render_template("login.html", accounts=_login_accounts())
+
+
+@app.post("/api/login")
+def api_login():
+    payload = request.get_json(silent=True) or {}
+    username = (payload.get("username") or "").strip()
+    password = payload.get("password") or ""
+    if username not in ROLE_DEFS or not system_ops.authenticate(username, password):
+        return fail("账号或密码错误", code=401)
+    session.clear()
+    session["user"] = username
+    role = ROLE_DEFS[username]
+    return ok({
+        "user": username,
+        "role": role["label"],
+        "home": role["home"],
+    }, msg="登录成功")
+
+
+@app.post("/api/logout")
+def api_logout():
+    session.clear()
+    return ok(msg="已退出登录")
+
+
+@app.get("/api/me")
+def api_me():
+    user = session.get("user")
+    role = ROLE_DEFS.get(user)
+    if not role:
+        return fail("请先登录", code=401, http_status=401)
+    return ok({"user": user, "role": role["label"], "home": role["home"]})
 
 
 # ---------------------------------------------------------------------------
@@ -322,6 +492,22 @@ def api_cancel_order(order_id: int):
     )
 
 
+@app.delete("/api/orders/<int:order_id>")
+def api_delete_order(order_id: int):
+    """永久删除已取消订单（CALL sp_delete_order；order_item 由外键级联删除）。"""
+    row = db.call_with_outs(
+        "CALL sp_delete_order(%s, @d_code, @d_msg)",
+        (order_id,),
+        "SELECT @d_code AS code, @d_msg AS msg",
+    )
+    code = row.get("code") if row else 9001
+    code = int(code) if code is not None else 9001
+    msg = (row or {}).get("msg") or "删除失败"
+    if code != 0:
+        return fail(msg, code=code, order_id=order_id)
+    return ok({"order_id": order_id, "deleted": True}, code=0, msg=msg)
+
+
 # ---------------------------------------------------------------------------
 # 订单查询
 # ---------------------------------------------------------------------------
@@ -474,6 +660,72 @@ def api_dashboard(store_id: int):
 
 
 # ---------------------------------------------------------------------------
+# 系统管理：备份恢复 / 权限控制
+# ---------------------------------------------------------------------------
+@app.get("/api/system/backups")
+def api_system_backups():
+    return ok({"backups": system_ops.list_backups(), "backup_dir": str(system_ops.BACKUP_DIR)})
+
+
+@app.post("/api/system/backup")
+def api_system_backup():
+    payload = request.get_json(silent=True) or {}
+    table = (payload.get("table") or "").strip() or None
+    try:
+        info = system_ops.create_backup(table=table)
+    except Exception as exc:  # noqa: BLE001
+        return fail(f"备份失败：{exc}", code=9001)
+    return ok(info, msg=f"备份完成：{info['file']}（{info['size_kb']} KB）")
+
+
+@app.post("/api/system/verify")
+def api_system_verify():
+    payload = request.get_json(silent=True) or {}
+    name = (payload.get("file") or "").strip()
+    if not name:
+        raise BadRequest("缺少备份文件名")
+    try:
+        result = system_ops.verify_backup(name)
+    except Exception as exc:  # noqa: BLE001
+        return fail(f"恢复验证失败：{exc}", code=9001)
+    return ok(result)
+
+
+@app.post("/api/system/restore")
+def api_system_restore():
+    payload = request.get_json(silent=True) or {}
+    name = (payload.get("file") or "").strip()
+    if not name:
+        raise BadRequest("缺少备份文件名")
+    try:
+        result = system_ops.restore_backup(name)
+    except Exception as exc:  # noqa: BLE001
+        return fail(f"恢复失败：{exc}", code=9001)
+    return ok(result, msg=result.get("message", "恢复完成"))
+
+
+@app.post("/api/system/restore-latest")
+def api_system_restore_latest():
+    try:
+        backups = system_ops.list_backups()
+        if not backups:
+            return fail("还没有备份，请先点击“立即备份”", code=4001)
+        result = system_ops.restore_backup(backups[0]["file"])
+    except Exception as exc:  # noqa: BLE001
+        return fail(f"恢复失败：{exc}", code=9001)
+    return ok(result, msg="恢复成功")
+
+
+@app.get("/api/system/security-check")
+def api_system_security_check():
+    try:
+        result = system_ops.security_check()
+    except Exception as exc:  # noqa: BLE001
+        return fail(f"权限验收失败：{exc}", code=9001)
+    return ok(result)
+
+
+# ---------------------------------------------------------------------------
 # 页面
 # ---------------------------------------------------------------------------
 @app.get("/")
@@ -494,6 +746,11 @@ def page_dashboard():
 @app.get("/orders")
 def page_orders():
     return render_template("orders.html", page="orders")
+
+
+@app.get("/system")
+def page_system():
+    return render_template("system.html", page="system")
 
 
 if __name__ == "__main__":

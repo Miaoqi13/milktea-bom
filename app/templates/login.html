@@ -1,0 +1,105 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>登录 · 奶茶 BOM 门店系统</title>
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/app.css') }}">
+</head>
+<body class="login-page">
+  <div class="login-wrap">
+    <div class="login-head">
+      <div class="brand dark"><span class="dot"></span>奶茶 BOM 门店系统</div>
+      <p class="muted">选择身份登录，不同账号看到的页面和操作权限不同</p>
+    </div>
+
+    <div class="login-grid">
+      <div class="login-card">
+        <h2>账号登录</h2>
+        <div class="field">
+          <label>账号</label>
+          <input id="username" type="text" autocomplete="username" placeholder="请输入账号">
+        </div>
+        <div class="field" style="margin-top:12px;">
+          <label>密码</label>
+          <input id="password" type="password" autocomplete="current-password" placeholder="请输入密码">
+        </div>
+        <div id="loginError" class="result err" style="display:none;"></div>
+        <button id="loginBtn" class="login-submit" type="button">登 录</button>
+      </div>
+
+      <div class="login-card">
+        <h2>选择身份</h2>
+        <div class="role-list">
+          {% for a in accounts %}
+          <button type="button" class="role-item" data-user="{{ a.user }}" data-pass="{{ a.password }}">
+            <span class="role-name">{{ a.role }}</span>
+            <span class="role-desc">{{ a.desc }}</span>
+            <span class="role-account">账号 {{ a.user }}</span>
+          </button>
+          {% endfor %}
+        </div>
+        <p class="muted" style="margin:10px 0 0;">点击身份卡片会自动填入账号和密码，再点“登录”。</p>
+      </div>
+    </div>
+  </div>
+
+  <script>
+  (function () {
+    "use strict";
+    var u = document.getElementById("username");
+    var p = document.getElementById("password");
+    var err = document.getElementById("loginError");
+    var btn = document.getElementById("loginBtn");
+
+    function showError(msg) {
+      err.style.display = "";
+      err.textContent = msg;
+    }
+
+    document.querySelectorAll(".role-item").forEach(function (card) {
+      card.addEventListener("click", function () {
+        document.querySelectorAll(".role-item").forEach(function (c) { c.classList.remove("selected"); });
+        card.classList.add("selected");
+        u.value = card.dataset.user;
+        p.value = card.dataset.pass;
+        err.style.display = "none";
+        btn.focus();
+      });
+    });
+
+    async function doLogin() {
+      err.style.display = "none";
+      if (!u.value.trim() || !p.value) {
+        showError("请输入账号和密码");
+        return;
+      }
+      btn.disabled = true;
+      btn.textContent = "登录中…";
+      try {
+        var resp = await fetch("/api/login", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ username: u.value.trim(), password: p.value }),
+        });
+        var data = await resp.json();
+        if (!data.ok) {
+          showError(data.msg || "账号或密码错误");
+          return;
+        }
+        window.location.href = data.data.home || "/";
+      } catch (e) {
+        showError("登录失败，请检查系统是否已启动");
+      } finally {
+        btn.disabled = false;
+        btn.textContent = "登 录";
+      }
+    }
+
+    btn.addEventListener("click", doLogin);
+    p.addEventListener("keydown", function (e) { if (e.key === "Enter") doLogin(); });
+    u.addEventListener("keydown", function (e) { if (e.key === "Enter") p.focus(); });
+  })();
+  </script>
+</body>
+</html>

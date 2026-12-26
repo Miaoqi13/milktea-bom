@@ -5,7 +5,7 @@
 --     mysql --local-infile=1 -u root -p < sql/reset_demo.sql
 --
 -- 作用：把 milktea 库恢复到「演示前基线」，可以连续执行任意次：
---     19 张表 / 2 函数 / 5 过程 / 4 触发器 / 1 事件全部重建；
+--     19 张表 / 2 函数 / 6 过程 / 4 触发器 / 1 事件全部重建；
 --     订单、明细、库存、日结回到 data/sample 的固定 300 单基线；
 --     订单 10001 与 2026-12-12 的零值日结这类测试痕迹被清掉。
 --
@@ -49,7 +49,7 @@ SELECT '函数', COUNT(*), 2
   FROM information_schema.routines
  WHERE routine_schema = 'milktea' AND routine_type = 'FUNCTION'
 UNION ALL
-SELECT '过程', COUNT(*), 5
+SELECT '过程', COUNT(*), 6
   FROM information_schema.routines
  WHERE routine_schema = 'milktea' AND routine_type = 'PROCEDURE'
 UNION ALL

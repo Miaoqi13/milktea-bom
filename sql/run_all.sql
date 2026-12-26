@@ -6,7 +6,7 @@
 --
 -- 执行顺序（顺序本身就是知识点，不要随意调换）：
 --     00_init → 01_schema → patch/01_add_stock_warn → 02_seed（基础主数据）
---     → 05_view_index → 06_proc_function
+--     → 05_view_index → 06_proc_function → 10_delete_order
 --     → 【数据步骤】样例 CSV 灌入（必须在这里，见下方说明）
 --     → 07_trigger → 08_event → 09_security（三个演示账号，必须有 CREATE USER 权限）
 --
@@ -49,6 +49,7 @@ DROP PROCEDURE IF EXISTS sp_cancel_order;
 DROP PROCEDURE IF EXISTS sp_daily_settle;
 DROP PROCEDURE IF EXISTS sp_member_upgrade;
 DROP PROCEDURE IF EXISTS sp_restock_suggest;
+DROP PROCEDURE IF EXISTS sp_delete_order;
 DROP PROCEDURE IF EXISTS sp_run_all_guard;
 DROP FUNCTION  IF EXISTS fn_product_cost;
 DROP FUNCTION  IF EXISTS fn_stock_cups;
@@ -95,6 +96,7 @@ SET FOREIGN_KEY_CHECKS = 1;
 -- ---------------------------------------------------------------- 2. 视图与例程
 SOURCE sql/05_view_index.sql;
 SOURCE sql/06_proc_function.sql;
+SOURCE sql/10_delete_order.sql;
 
 -- ---------------------------------------------------------------- 3. 数据步骤
 -- 与 03_load.sql 等价，只把 LOAD DATA INFILE 换成 LOAD DATA LOCAL INFILE，

@@ -26,6 +26,12 @@
 
 业务规则：通过存储过程、函数、触发器保障扣料、拦截与成本核算的一致性。
 
+订单管理：支持取消订单与删除已取消订单（`sp_delete_order`，明细按外键级联删除，库存流水保留作审计）。
+
+权限控制：三个演示账号（只读分析 / 收银 / 店长）+ 视图级、列级、存储过程级授权，可用 `scripts/verify_security.py` 一键验收。
+
+备份恢复：`scripts/backup_restore.py demo` 完成全库备份 → 临时库恢复 → 行数与对象数对账（不碰正式演示库）。
+
 接口契约：函数、存储过程、触发器与事件的参数和错误码见 `docs/接口契约.md`。
 
 数据与备份：批量造数、数据加载、索引对比与备份恢复脚本。
@@ -69,6 +75,7 @@ mysql -u root -p milktea < sql/patch/01_add_stock_warn.sql
 python scripts/seed.py --sample          # 或 python scripts/seed.py 走全量
 mysql -u root -p milktea < sql/05_view_index.sql
 mysql -u root -p milktea < sql/06_proc_function.sql
+mysql -u root -p milktea < sql/10_delete_order.sql
 mysql -u root -p milktea < sql/07_trigger.sql
 mysql -u root -p milktea < sql/08_event.sql
 mysql -u root -p -e "SOURCE sql/09_security.sql"   # 三个演示账号，需 CREATE USER 权限
@@ -95,4 +102,4 @@ export MILKTEA_DB_HOST=127.0.0.1 MILKTEA_DB_PORT=3306 \
 python3 app/app.py                      # 默认 5000 端口，可用 APP_PORT 覆盖
 ```
 
-打开 <http://127.0.0.1:5000> 即为收银台；`/stock` 库存看板、`/dashboard` 经营看板、`/orders` 订单列表。接口清单、页面说明与验收自检见 `app/README.md`。
+打开 <http://127.0.0.1:5000> 即为收银台；`/stock` 库存看板、`/dashboard` 经营看板、`/orders` 订单列表、`/system` 系统管理（权限验收 + 备份恢复）。接口清单、页面说明与验收自检见 `app/README.md`；补充功能说明见仓库根目录外的 `答辩补充_删除_备份_权限.md`。
