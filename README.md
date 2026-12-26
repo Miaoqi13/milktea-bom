@@ -121,4 +121,4 @@ export MILKTEA_DB_HOST=127.0.0.1 MILKTEA_DB_PORT=3306 \
 python3 app/app.py                      # 默认 5000 端口，可用 APP_PORT 覆盖
 ```
 
-打开 <http://127.0.0.1:5000> 即为收银台；`/stock` 库存看板、`/dashboard` 经营看板、`/orders` 订单列表、`/system` 系统管理（权限验收 + 备份恢复）。接口清单、页面说明与验收自检见 `app/README.md`；补充功能说明见仓库根目录外的 `答辩补充_删除_备份_权限.md`。
+打开 <http://127.0.0.1:5000> 即为登录页，登录后进入收银台；`/stock` 库存看板、`/dashboard` 经营看板、`/orders` 订单列表、`/system` 系统管理（备份/恢复；权限验收接口 `/api/system/security-check`）。接口清单、页面说明与验收自检见 `docs/接口契约.md`；补充功能说明见仓库根目录外的 `答辩补充_删除_备份_权限.md`。
